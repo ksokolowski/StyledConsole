@@ -70,8 +70,8 @@ def _detect_modern_terminal() -> str | None:
     if term_program == "alacritty":
         return "alacritty"
     # VS Code excluded - its terminal doesn't render ZWJ sequences correctly
-    if term_program == "apple_terminal":
-        return "apple_terminal"
+    # Terminal.app (apple_terminal) excluded - it does not render VS16
+    # emojis at width 2, so treating it as modern misaligns frames
 
     # Check environment variables for terminals that set them
     if "KITTY_WINDOW_ID" in os.environ:

@@ -44,6 +44,7 @@ def _safe_class_token(value: str) -> str:
     """Reduce *value* to characters valid in a CSS class token."""
     return _CLASS_TOKEN_UNSAFE.sub("", value)
 
+
 if TYPE_CHECKING:
     from styledconsole.model import (
         Banner,

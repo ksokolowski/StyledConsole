@@ -21,22 +21,22 @@ class TestKittyTerminalZwjWidth:
         """
         kitty_only = {"TERM": "xterm-kitty", "KITTY_WINDOW_ID": "1"}
         with mock.patch.dict(os.environ, kitty_only, clear=True):
-            from styledconsole.utils.text import _visual_width_cached
+            from styledconsole.utils.text import visual_width
 
-            _visual_width_cached.cache_clear()
+            visual_width.cache_clear()
             yield
-            _visual_width_cached.cache_clear()
+            visual_width.cache_clear()
 
     @pytest.fixture
     def non_kitty_env(self):
         """Mock non-Kitty terminal environment (plain xterm, standard mode)."""
         plain_env = {"TERM": "xterm-256color"}
         with mock.patch.dict(os.environ, plain_env, clear=True):
-            from styledconsole.utils.text import _visual_width_cached
+            from styledconsole.utils.text import visual_width
 
-            _visual_width_cached.cache_clear()
+            visual_width.cache_clear()
             yield
-            _visual_width_cached.cache_clear()
+            visual_width.cache_clear()
 
     def test_zwj_developer_kitty(self, kitty_env):
         """Test developer emoji (Man + ZWJ + Laptop) in Kitty = 4 cells."""

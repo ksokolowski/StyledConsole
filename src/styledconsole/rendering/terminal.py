@@ -324,8 +324,11 @@ class TerminalRenderer(BaseRenderer):
             spec = EFFECTS.get(effect)
         except KeyError:
             spec = None
-        if spec is not None and spec.colors:
-            return spec.colors[0]
+        if spec is not None:
+            # Procedural presets (rainbows) have no fixed color list; render
+            # them unstyled here — full EffectSpec fidelity is the object
+            # renderer's phase-3 work.
+            return spec.colors[0] if spec.colors else None
 
         warnings.warn(
             f"Unknown effect {effect!r}; rendering without effect styling",

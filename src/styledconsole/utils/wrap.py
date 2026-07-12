@@ -8,7 +8,51 @@ error logs or dynamic content.
 import textwrap
 
 from styledconsole.types import AlignType
-from styledconsole.utils.text import visual_width
+from styledconsole.utils.text import split_graphemes, visual_width
+
+
+def _wrap_visual(text: str, width: int, *, break_long_words: bool) -> list[str]:
+    """Wrap text by visual width on grapheme boundaries.
+
+    textwrap counts len(), so a line of 20 emojis "fits" in width 20 while
+    occupying 40 cells. This greedy wrapper measures words (and, when
+    breaking long words, individual graphemes) with visual_width.
+    """
+    lines: list[str] = []
+    current = ""
+    current_width = 0
+
+    for word in text.split():
+        word_width = visual_width(word)
+        separator = 1 if current else 0
+
+        if current_width + separator + word_width <= width:
+            current += (" " if current else "") + word
+            current_width += separator + word_width
+            continue
+
+        if current:
+            lines.append(current)
+            current, current_width = "", 0
+
+        if word_width <= width or not break_long_words:
+            current, current_width = word, word_width
+            continue
+
+        # Break an over-wide word on grapheme boundaries
+        piece, piece_width = "", 0
+        for grapheme in split_graphemes(word):
+            grapheme_width = visual_width(grapheme)
+            if piece_width + grapheme_width > width and piece:
+                lines.append(piece)
+                piece, piece_width = "", 0
+            piece += grapheme
+            piece_width += grapheme_width
+        current, current_width = piece, piece_width
+
+    if current:
+        lines.append(current)
+    return lines
 
 
 def wrap_text(
@@ -43,23 +87,30 @@ def wrap_text(
     if not text:
         return [""]
 
+    # textwrap is correct (and fastest) only when len() == visual width;
+    # anything with wide/emoji characters wraps by visual width instead.
+    use_textwrap = text.isascii()
+
     if preserve_paragraphs:
         # Process each paragraph separately
         paragraphs = text.split("\n\n")
         result = []
         for i, para in enumerate(paragraphs):
-            wrapped = textwrap.wrap(
-                para.strip(),
-                width=width,
-                break_long_words=break_long_words,
-                break_on_hyphens=break_on_hyphens,
-            )
+            if use_textwrap:
+                wrapped = textwrap.wrap(
+                    para.strip(),
+                    width=width,
+                    break_long_words=break_long_words,
+                    break_on_hyphens=break_on_hyphens,
+                )
+            else:
+                wrapped = _wrap_visual(para.strip(), width, break_long_words=break_long_words)
             result.extend(wrapped or [""])
             # Add blank line between paragraphs (except after last)
             if i < len(paragraphs) - 1:
                 result.append("")
         return result
-    else:
+    elif use_textwrap:
         # Wrap as single block
         wrapped = textwrap.wrap(
             text,
@@ -68,6 +119,8 @@ def wrap_text(
             break_on_hyphens=break_on_hyphens,
         )
         return wrapped or [""]
+    else:
+        return _wrap_visual(text, width, break_long_words=break_long_words) or [""]
 
 
 def wrap_multiline(
@@ -109,10 +162,12 @@ def wrap_multiline(
         if preserve_indentation:
             indent = line[: len(line) - len(line.lstrip())]
 
-        # Wrap the line
+        # Wrap the line. textwrap already counts initial_indent /
+        # subsequent_indent against width — subtracting the indent again
+        # made indented lines wrap len(indent) columns early.
         wrapped = textwrap.wrap(
             line.strip(),
-            width=width - len(indent),
+            width=width,
             initial_indent=indent,
             subsequent_indent=indent,
             break_long_words=break_long_words,

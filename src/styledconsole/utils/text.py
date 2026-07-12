@@ -30,9 +30,9 @@ _render_target_context: ContextVar[Literal["terminal", "image", "html"]] = Conte
 # Emoji Variation Selector-16 (U+FE0F) forces emoji presentation
 VARIATION_SELECTOR_16 = "\ufe0f"
 
-# ANSI escape sequence pattern (CSI sequences)
-# Matches CSI sequences (Control Sequence Introducer)
-ANSI_PATTERN = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
+# ANSI escape sequence pattern: CSI sequences plus OSC sequences
+# (e.g. OSC-8 hyperlinks), whose payload must never count as visible text.
+ANSI_PATTERN = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
 def get_render_target() -> Literal["terminal", "image", "html"]:
@@ -179,6 +179,41 @@ def _is_skin_tone_modifier(char: str) -> bool:
     return 0x1F3FB <= ord(char) <= 0x1F3FF
 
 
+def _is_regional_indicator(char: str) -> bool:
+    """Check if character is a regional indicator (U+1F1E6 to U+1F1FF)."""
+    return 0x1F1E6 <= ord(char) <= 0x1F1FF
+
+
+@lru_cache(maxsize=1)
+def _current_width_mode() -> str:
+    """Resolve the active terminal width mode: legacy/kitty/modern/standard.
+
+    The result depends on env vars and terminal detection, so it is cached
+    once per process; runtime env changes require visual_width.cache_clear(),
+    which clears this cache together with the width cache.
+    """
+    if _is_legacy_emoji_mode():
+        return "legacy"
+    if _is_modern_terminal_mode():
+        return "kitty" if _is_kitty_terminal() else "modern"
+    return "standard"
+
+
+def _grapheme_width(grapheme: str, mode: str) -> int:
+    """Width of one grapheme under a resolved width mode.
+
+    Shared by measurement (visual_width) and truncation so the two can
+    never disagree about how wide a cluster is.
+    """
+    if mode == "export":
+        return _grapheme_width_export(grapheme)
+    if mode == "legacy" and (len(grapheme) > 1 or any(_is_skin_tone_modifier(c) for c in grapheme)):
+        return _grapheme_width_legacy(grapheme)
+    if mode in ("modern", "kitty"):
+        return _grapheme_width_modern(grapheme, kitty=(mode == "kitty"))
+    return _grapheme_width_standard(grapheme)
+
+
 def _grapheme_width_legacy(grapheme: str) -> int:
     """Calculate width in legacy mode (sum of parts)."""
     g_width = 0
@@ -251,7 +286,7 @@ def _zwj_width_kitty(grapheme: str) -> int:
     return width if width > 0 else 2  # Minimum width 2 for emoji sequences
 
 
-def _grapheme_width_modern(grapheme: str) -> int:
+def _grapheme_width_modern(grapheme: str, *, kitty: bool | None = None) -> int:
     """Calculate width in modern terminal mode.
 
     Most modern terminals (WezTerm, iTerm2, Ghostty, Alacritty) render
@@ -274,7 +309,9 @@ def _grapheme_width_modern(grapheme: str) -> int:
     has_vs16 = VARIATION_SELECTOR_16 in grapheme
 
     # Kitty terminal renders ZWJ components separately
-    if has_zwj and _is_kitty_terminal():
+    if kitty is None:
+        kitty = _is_kitty_terminal()
+    if has_zwj and kitty:
         return _zwj_width_kitty(grapheme)
 
     # Other modern terminals render ZWJ and VS16 sequences as single width-2 glyphs
@@ -376,25 +413,23 @@ def visual_width(text: str, markup: bool = False) -> int:
 
     Note: To clear the internal cache, call visual_width.cache_clear().
     """
-    # Check render target - use export mode for image/html
+    # Export mode (image/html) is context-dependent and not cached; the
+    # terminal cache is keyed on the resolved width mode so an env/terminal
+    # change can never serve stale widths.
     render_target = get_render_target()
-    use_export_mode = render_target in ("image", "html")
+    if render_target in ("image", "html"):
+        return _visual_width_impl(text, markup, mode="export")
 
-    # Use cached version for terminal mode (most common case)
-    if not use_export_mode:
-        return _visual_width_cached(text, markup)
-
-    # Export mode: calculate without caching (context-dependent)
-    return _visual_width_impl(text, markup, use_export_mode=True)
+    return _visual_width_cached(text, markup, _current_width_mode())
 
 
 @lru_cache(maxsize=1024)
-def _visual_width_cached(text: str, markup: bool = False) -> int:
-    """Cached version of visual_width for terminal mode."""
-    return _visual_width_impl(text, markup, use_export_mode=False)
+def _visual_width_cached(text: str, markup: bool = False, mode: str = "standard") -> int:
+    """Cached version of visual_width, keyed on the resolved width mode."""
+    return _visual_width_impl(text, markup, mode=mode)
 
 
-def _visual_width_impl(text: str, markup: bool, *, use_export_mode: bool) -> int:
+def _visual_width_impl(text: str, markup: bool, *, mode: str) -> int:
     """Implementation of visual_width calculation."""
     # Strip ANSI codes first
     clean_text = strip_ansi(text)
@@ -407,44 +442,41 @@ def _visual_width_impl(text: str, markup: bool, *, use_export_mode: bool) -> int
             # We use Rich to strip tags and handle entities
             clean_text = RichText.from_markup(clean_text).plain
 
-    # Split into graphemes to handle complex sequences correctly
-    graphemes = split_graphemes(clean_text)
-
-    # Export mode uses consistent emoji widths
-    if use_export_mode:
-        width = 0
-        for g in graphemes:
-            width += _grapheme_width_export(g)
-        return width
-
-    # Terminal mode uses terminal-specific calculations
-    legacy_mode = _is_legacy_emoji_mode()
-    modern_mode = _is_modern_terminal_mode() if not legacy_mode else False
-
-    width = 0
-    for g in graphemes:
-        if legacy_mode and (len(g) > 1 or any(_is_skin_tone_modifier(c) for c in g)):
-            width += _grapheme_width_legacy(g)
-        elif modern_mode:
-            width += _grapheme_width_modern(g)
-        else:
-            width += _grapheme_width_standard(g)
-
-    return width
+    return sum(_grapheme_width(g, mode) for g in split_graphemes(clean_text))
 
 
-# Expose cache_clear on visual_width for backward compatibility
-visual_width.cache_clear = _visual_width_cached.cache_clear  # type: ignore[attr-defined]
+# Expose cache_clear on visual_width for backward compatibility. Clears the
+# width cache AND the resolved-mode cache — both must reset together when
+# the environment or terminal changes at runtime.
+def _clear_width_caches() -> None:
+    _visual_width_cached.cache_clear()
+    _current_width_mode.cache_clear()
+
+
+visual_width.cache_clear = _clear_width_caches  # type: ignore[attr-defined]
 
 
 def _parse_ansi_sequence(text: str, start: int) -> tuple[str, int]:
-    """Parse ANSI escape sequence starting at position start.
+    """Parse an ANSI escape sequence (CSI or OSC) starting at position start.
 
     Returns:
         Tuple of (ansi_code, end_position)
     """
-    end = start + 2
     n = len(text)
+
+    # OSC sequence (e.g. hyperlinks): ESC ] ... terminated by BEL or ESC \
+    if start + 1 < n and text[start + 1] == "]":
+        end = start + 2
+        while end < n:
+            if text[end] == "\x07":
+                return text[start : end + 1], end + 1
+            if text[end] == "\x1b" and end + 1 < n and text[end + 1] == "\\":
+                return text[start : end + 2], end + 2
+            end += 1
+        return text[start:end], end
+
+    # CSI sequence: ESC [ ... terminated by an alphabetic final byte
+    end = start + 2
     while end < n and not text[end].isalpha():
         end += 1
     if end < n:
@@ -452,12 +484,16 @@ def _parse_ansi_sequence(text: str, start: int) -> tuple[str, int]:
     return text[start:end], end
 
 
-def _should_extend_grapheme_v2(last_real_char: str | None, char: str) -> bool:
+def _should_extend_grapheme_v2(
+    last_real_char: str | None, char: str, current_grapheme: str = ""
+) -> bool:
     """Check if char should extend the current grapheme cluster.
 
     Args:
         last_real_char: The last non-ANSI character in the current cluster
         char: The character to check for extension
+        current_grapheme: The cluster built so far (needed for regional-
+            indicator pairing, which joins exactly two RIs into one flag)
     """
     if last_real_char is None:
         return False
@@ -470,6 +506,14 @@ def _should_extend_grapheme_v2(last_real_char: str | None, char: str) -> bool:
         return True
     # If previous was ZWJ, this char extends it (emoji sequence)
     if last_real_char == "\u200d":
+        return True
+    # Regional indicator pairs form one flag grapheme (\ud83c\uddf5 + \ud83c\uddf1 \u2192 \ud83c\uddf5\ud83c\uddf1);
+    # a third RI starts a new cluster.
+    if (
+        _is_regional_indicator(char)
+        and _is_regional_indicator(last_real_char)
+        and sum(1 for c in current_grapheme if _is_regional_indicator(c)) == 1
+    ):
         return True
     # Skin tone modifiers extend previous
     return bool(_is_skin_tone_modifier(char))
@@ -492,8 +536,8 @@ def split_graphemes(text: str) -> list[str]:
     n = len(text)
 
     while i < n:
-        # Check for ANSI escape sequence
-        if text[i] == "\x1b" and i + 1 < n and text[i + 1] == "[":
+        # Check for ANSI escape sequence (CSI or OSC)
+        if text[i] == "\x1b" and i + 1 < n and text[i + 1] in "[]":
             ansi_code, i = _parse_ansi_sequence(text, i)
             # Attach ANSI to current grapheme or previous
             if current_grapheme:
@@ -506,7 +550,7 @@ def split_graphemes(text: str) -> list[str]:
 
         char = text[i]
 
-        if _should_extend_grapheme_v2(last_real_char, char):
+        if _should_extend_grapheme_v2(last_real_char, char, current_grapheme):
             current_grapheme += char
             last_real_char = char
         elif not current_grapheme:
@@ -578,56 +622,38 @@ def pad_to_width(
         raise ValueError(f"Invalid align value: {align}")
 
 
-def _truncate_plain_text(text: str, target_width: int, suffix: str) -> str:
-    """Truncate text without ANSI codes."""
-    result = []
-    accumulated_width = 0
+def _truncate_graphemes(text: str, target_width: int, suffix: str) -> str:
+    """Truncate on grapheme boundaries, measuring like visual_width does.
 
-    for char in text:
-        char_width = wcwidth.wcwidth(char) if wcwidth.wcwidth(char) != -1 else 1
+    Uses the same per-grapheme width function as measurement so truncation
+    can never overshoot the target (the old per-codepoint wcwidth loop
+    undercounted VS16/ZWJ emojis in modern mode and could slice a ZWJ
+    sequence in half). ANSI codes travel with their grapheme (zero width)
+    and a reset is appended when styled text gets cut.
+    """
+    render_target = get_render_target()
+    mode = "export" if render_target in ("image", "html") else _current_width_mode()
+    has_ansi = "\x1b" in text
 
-        if accumulated_width + char_width > target_width:
+    result: list[str] = []
+    accumulated = 0
+    truncated = False
+
+    for grapheme in split_graphemes(text):
+        visible = strip_ansi(grapheme) if has_ansi else grapheme
+        grapheme_width = _grapheme_width(visible, mode) if visible else 0
+
+        if accumulated + grapheme_width > target_width:
+            truncated = True
             break
 
-        result.append(char)
-        accumulated_width += char_width
+        result.append(grapheme)
+        accumulated += grapheme_width
 
-    return "".join(result) + suffix
-
-
-def _truncate_ansi_text(text: str, target_width: int, suffix: str) -> str:
-    """Truncate text with ANSI codes, preserving them."""
-    parts = ANSI_PATTERN.split(text)
-    ansi_codes = ANSI_PATTERN.findall(text)
-
-    result = []
-    accumulated_width = 0
-    part_idx = 0
-    ansi_idx = 0
-
-    while part_idx < len(parts):
-        part = parts[part_idx]
-
-        for char in part:
-            char_width = wcwidth.wcwidth(char) if wcwidth.wcwidth(char) != -1 else 1
-
-            if accumulated_width + char_width > target_width:
-                result.append(suffix)
-                if ansi_codes:
-                    result.append("\x1b[0m")  # Reset code
-                return "".join(result)
-
-            result.append(char)
-            accumulated_width += char_width
-
-        part_idx += 1
-
-        # Add ANSI code if there is one after this part
-        if ansi_idx < len(ansi_codes):
-            result.append(ansi_codes[ansi_idx])
-            ansi_idx += 1
-
-    return "".join(result) + suffix
+    out = "".join(result)
+    if truncated and has_ansi:
+        return out + suffix + "\x1b[0m"
+    return out + suffix
 
 
 def truncate_to_width(text: str, width: int, suffix: str = "...", markup: bool = False) -> str:
@@ -670,11 +696,7 @@ def truncate_to_width(text: str, width: int, suffix: str = "...", markup: bool =
     if target_width <= 0:
         return suffix[:width] if len(suffix) > 0 else ""
 
-    # Dispatch to appropriate truncation strategy
-    if "\x1b" not in text:
-        return _truncate_plain_text(text, target_width, suffix)
-    else:
-        return _truncate_ansi_text(text, target_width, suffix)
+    return _truncate_graphemes(text, target_width, suffix)
 
 
 def normalize_content(content: str | list[str]) -> list[str]:

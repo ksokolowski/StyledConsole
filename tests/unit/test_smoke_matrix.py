@@ -24,8 +24,6 @@ from styledconsole.effects import EFFECTS
 from styledconsole.model import Frame, Text
 from styledconsole.rendering import HTMLRenderer, TerminalRenderer
 
-XFAIL_P2 = pytest.mark.xfail(strict=True, reason="known bug, fixed in remediation phase 2")
-
 # The only effect names the object-pipeline terminal renderer resolves today
 # (rendering/terminal.py:_resolve_effect_style); every other registry name
 # crashes with MissingStyle until phase 1/3.
@@ -78,11 +76,11 @@ def _render_html(obj):
 
 @pytest.fixture()
 def clean_width_cache():
-    from styledconsole.utils.text import _visual_width_cached
+    from styledconsole.utils.text import visual_width
 
-    _visual_width_cached.cache_clear()
+    visual_width.cache_clear()
     yield
-    _visual_width_cached.cache_clear()
+    visual_width.cache_clear()
 
 
 # ---------------------------------------------------------------- effects
@@ -182,7 +180,6 @@ def test_declarative_round_trip(payload):
 # ---------------------------------------------------------------- width invariants
 
 
-@XFAIL_P2
 def test_regional_indicator_flag_width(clean_width_cache):
     from styledconsole.utils.text import visual_width
 
@@ -190,7 +187,6 @@ def test_regional_indicator_flag_width(clean_width_cache):
     assert visual_width("🇵🇱🇺🇸") == 4
 
 
-@XFAIL_P2
 def test_truncation_never_exceeds_target(clean_width_cache):
     from styledconsole.utils.text import truncate_to_width, visual_width
 

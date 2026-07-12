@@ -40,15 +40,11 @@ def test_border_class_attribute_breakout_neutralized():
 
 
 def test_legitimate_styles_still_render():
-    out = HTMLRenderer().render(
-        Text(content="hi", style=Style(color="red", background="#00ff00"))
-    )
+    out = HTMLRenderer().render(Text(content="hi", style=Style(color="red", background="#00ff00")))
     assert "color: red" in out
     assert "background-color: #00ff00" in out
 
 
 def test_legitimate_effect_class_still_renders():
-    out = HTMLRenderer(style_mode="classes").render(
-        Frame(content=Text(content="x"), effect="fire")
-    )
-    assert 'effect-fire' in out
+    out = HTMLRenderer(style_mode="classes").render(Frame(content=Text(content="x"), effect="fire"))
+    assert "effect-fire" in out
