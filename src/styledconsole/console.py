@@ -1111,26 +1111,28 @@ class Console:
             ...     console.frame("Short", title="A")
             ...     console.frame("Much longer content here", title="B")
         """
-        with _render_target_scope(self._render_target):
-            from styledconsole.core.group import FrameGroupContext
+        # No _render_target_scope here: it would cover only object
+        # construction (a no-op) — actual rendering happens in the group's
+        # __exit__ via frame()/_print_ansi_output, which re-establish scope.
+        from styledconsole.core.group import FrameGroupContext
 
-            return FrameGroupContext(
-                console=self,
-                title=title,
-                border=border,
-                border_color=border_color,
-                title_color=title_color,
-                border_gradient_start=border_gradient_start,
-                border_gradient_end=border_gradient_end,
-                padding=padding,
-                width=width,
-                align=align,
-                gap=gap,
-                inherit_style=inherit_style,
-                align_widths=align_widths,
-                margin=margin,
-                frame_align=frame_align,
-            )
+        return FrameGroupContext(
+            console=self,
+            title=title,
+            border=border,
+            border_color=border_color,
+            title_color=title_color,
+            border_gradient_start=border_gradient_start,
+            border_gradient_end=border_gradient_end,
+            padding=padding,
+            width=width,
+            align=align,
+            gap=gap,
+            inherit_style=inherit_style,
+            align_widths=align_widths,
+            margin=margin,
+            frame_align=frame_align,
+        )
 
     def _print_ansi_output(self, output: str, align: str = "left") -> None:
         """Print ANSI output with proper alignment handling.
@@ -1657,15 +1659,16 @@ class Console:
             ...     task = progress.add_task("Downloading...", total=1000)
             ...     # ...
         """
-        with _render_target_scope(self._render_target):
-            return StyledProgress(
-                theme=self._theme,
-                console=self._rich_console,
-                transient=transient,
-                auto_refresh=auto_refresh,
-                expand=expand,
-                policy=self._policy,
-            )
+        # No _render_target_scope: it would cover only construction; the
+        # progress bar renders later during refresh, outside any scope.
+        return StyledProgress(
+            theme=self._theme,
+            console=self._rich_console,
+            transient=transient,
+            auto_refresh=auto_refresh,
+            expand=expand,
+            policy=self._policy,
+        )
 
     def resolve_color(self, color: str | None) -> str | None:
         """Resolve a semantic color name using the current theme.

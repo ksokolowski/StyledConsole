@@ -161,7 +161,7 @@ def get_extended_colors(filtered: bool = False) -> dict[str, str]:
         >>> len(extended_all)  # 949 colors
         >>>
         >>> extended_filtered = get_extended_colors(filtered=True)
-        >>> len(extended_filtered)  # 944 colors (excludes crude names)
+        >>> len(extended_filtered)  # 932 colors (excludes crude names)
         >>> "puke_green" in extended_filtered
         False
     """

@@ -929,37 +929,6 @@ def format_emoji_with_spacing(emoji: str, text: str = "", sep: str = " ") -> str
     return emoji + (" " * total_spaces) + text
 
 
-def _collect_vs16_emojis() -> set[str]:
-    """Collect likely VS16 emojis dynamically."""
-    # This is expensive to scan all emojis every time.
-    # Use a cached set or just minimal common ones?
-    # For dynamic approach, we can't easily pre-compute.
-    # We return an empty set here because we rely on dynamic check in adjust_emoji_spacing_in_text pattern
-    # actually, adjust_emoji_spacing_in_text USES this set to build a regex.
-    # So we MUST return something useful or change the regex strategy.
-
-    # If we return ALL VS16 emojis from the 4000+ list, the regex will be huge.
-    # Maybe we only care about emojis actually IN the text?
-    # adjust_emoji_spacing_in_text logic needs to be inverted: scan text, find emojis, check if VS16.
-    return set()
-
-
-def _assume_vs16_enabled() -> bool:
-    """Determine if we should assume VS16 emojis glue by default."""
-    import os as _os
-
-    val = _os.getenv("STYLEDCONSOLE_ASSUME_VS16")
-    if val is None:
-        return True
-    val_lower = str(val).lower().strip()
-    return val_lower not in ("", "0", "false", "no")
-
-
-def default_gluing_emojis() -> set[str]:
-    """Default set of emojis to adjust when gluing_emojis is not provided."""
-    return _collect_vs16_emojis() if _assume_vs16_enabled() else set()
-
-
 @lru_cache(maxsize=128)
 def _emoji_adjust_pattern(emojis: frozenset[str], separator: str) -> re.Pattern[str]:
     """Compiled adjustment pattern per unique emoji set (was rebuilt per line)."""
@@ -1044,7 +1013,6 @@ def adjust_emoji_spacing_in_text(
 __all__ = [
     "AlignType",
     "adjust_emoji_spacing_in_text",
-    "default_gluing_emojis",
     "format_emoji_with_spacing",
     "get_emoji_spacing_adjustment",
     "get_render_target",

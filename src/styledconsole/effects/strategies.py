@@ -158,8 +158,8 @@ class MultiStopGradient:
 
                 return interpolate_color(start_color, end_color, local_pos)
 
-        # Position is at or beyond the last stop
-        return interpolate_color(self.colors[-2], self.colors[-1], 1.0)
+        # Position is at the last stop (clamped above)
+        return self.colors[-1]
 
 
 class EnhancedRainbow:

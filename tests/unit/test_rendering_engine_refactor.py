@@ -1,7 +1,7 @@
 """Regression test for refactored RenderingEngine.print_frame helpers.
 
 Ensures frame rendering still succeeds with gradients, colors, title after
-refactor extracting _normalize_colors and _build_content_renderable.
+the print_frame helper refactors.
 """
 
 from styledconsole.console import Console

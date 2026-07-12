@@ -102,10 +102,11 @@ def _parse_table(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _parse_layout(data: dict[str, Any], type_name: str) -> dict[str, Any]:
-    """Parse layout-specific fields."""
+    """Parse layout-specific fields ("items" is a documented children alias)."""
     kwargs: dict[str, Any] = {}
-    if "children" in data:
-        kwargs["children"] = tuple(create_object(child) for child in data["children"])
+    children = data.get("children", data.get("items"))
+    if children is not None:
+        kwargs["children"] = tuple(create_object(child) for child in children)
     # Handle direction based on type alias
     direction_map = {"vertical": "vertical", "horizontal": "horizontal", "grid": "grid"}
     kwargs["direction"] = direction_map.get(type_name, data.get("direction", "vertical"))
@@ -116,10 +117,11 @@ def _parse_layout(data: dict[str, Any], type_name: str) -> dict[str, Any]:
 
 
 def _parse_group(data: dict[str, Any]) -> dict[str, Any]:
-    """Parse group-specific fields."""
+    """Parse group-specific fields ("items" is a documented children alias)."""
     kwargs: dict[str, Any] = {}
-    if "children" in data:
-        kwargs["children"] = tuple(create_object(child) for child in data["children"])
+    children = data.get("children", data.get("items"))
+    if children is not None:
+        kwargs["children"] = tuple(create_object(child) for child in children)
     return kwargs
 
 

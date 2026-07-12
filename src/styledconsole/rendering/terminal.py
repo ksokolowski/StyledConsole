@@ -130,8 +130,10 @@ class TerminalRenderer(BaseRenderer):
 
     def _render_frame(self, obj: Frame, context: RenderContext) -> Panel:
         """Render Frame to Rich Panel."""
-        # Render content
+        # Render content; Frame.align justifies text inside the panel
         content = self._dispatch(obj.content, context) if obj.content else ""
+        if obj.align != "left" and isinstance(content, RichText):
+            content.justify = obj.align
 
         # Prepare title and subtitle with markup and emoji support
         title = None
@@ -161,7 +163,9 @@ class TerminalRenderer(BaseRenderer):
             "box": box,
             "width": obj.width,
             "padding": (0, obj.padding),
-            "expand": False,  # Don't expand to full width if width is None
+            # Rich ignores an explicit width when expand=False, so expand
+            # exactly when a width is given; None still fits to content.
+            "expand": obj.width is not None,
         }
 
         # Only add border_style if set
@@ -233,9 +237,11 @@ class TerminalRenderer(BaseRenderer):
         if obj.direction == "vertical":
             return self._vertical_layout(rendered, obj.gap)
         elif obj.direction == "horizontal":
-            return self._horizontal_layout(rendered, obj.gap, context)
+            return self._horizontal_layout(rendered, obj.gap, context, equal=obj.equal_width)
         else:  # grid
-            return self._grid_layout(rendered, obj.columns or 2, obj.gap, context)
+            return self._grid_layout(
+                rendered, obj.columns or 2, obj.gap, context, equal=obj.equal_width
+            )
 
     def _render_group(self, obj: Group, context: RenderContext) -> Any:
         """Render Group as vertical stack."""
@@ -277,19 +283,36 @@ class TerminalRenderer(BaseRenderer):
         )
 
     def _get_box(self, border: str) -> Any:
-        """Get Rich box style from border name."""
+        """Get Rich box style from border name.
+
+        Covers every name the JSON schema allows; "solid" maps to SQUARE
+        so solid and rounded are visually distinct (they used to alias).
+        Unknown names warn and fall back to ROUNDED instead of silently
+        coercing.
+        """
         from rich import box
 
         box_map = {
-            "solid": box.ROUNDED,
+            "solid": box.SQUARE,
             "rounded": box.ROUNDED,
             "heavy": box.HEAVY,
+            "thick": box.HEAVY,
+            "rounded_thick": box.ROUNDED,
             "double": box.DOUBLE,
             "simple": box.SIMPLE,
             "minimal": box.MINIMAL,
+            "ascii": box.ASCII,
+            "dots": box.MINIMAL,
             "none": None,
         }
-        return box_map.get(border, box.ROUNDED)
+        if border not in box_map:
+            warnings.warn(
+                f"Unknown border style {border!r}; using 'rounded'",
+                UserWarning,
+                stacklevel=2,
+            )
+            return box.ROUNDED
+        return box_map[border]
 
     def _resolve_border_style(self, obj: Frame, context: RenderContext) -> str | None:
         """Resolve border style from effect."""
@@ -346,13 +369,23 @@ class TerminalRenderer(BaseRenderer):
                 result.append(RichText("\n" * gap))
         return RichGroup(*result)
 
-    def _horizontal_layout(self, items: list[Any], gap: int, context: RenderContext) -> Any:
+    def _horizontal_layout(
+        self, items: list[Any], gap: int, context: RenderContext, *, equal: bool = False
+    ) -> Any:
         """Arrange items horizontally with gap."""
         from rich.columns import Columns
 
-        return Columns(items, padding=(0, gap), expand=True)
+        return Columns(items, padding=(0, gap), expand=True, equal=equal)
 
-    def _grid_layout(self, items: list[Any], columns: int, gap: int, context: RenderContext) -> Any:
+    def _grid_layout(
+        self,
+        items: list[Any],
+        columns: int,
+        gap: int,
+        context: RenderContext,
+        *,
+        equal: bool = False,
+    ) -> Any:
         """Arrange items in a grid."""
         from rich.columns import Columns
         from rich.console import Group as RichGroup
@@ -361,7 +394,7 @@ class TerminalRenderer(BaseRenderer):
         rows = []
         for i in range(0, len(items), columns):
             row_items = items[i : i + columns]
-            rows.append(Columns(row_items, padding=(0, gap), expand=True))
+            rows.append(Columns(row_items, padding=(0, gap), expand=True, equal=equal))
 
         return RichGroup(*rows)
 

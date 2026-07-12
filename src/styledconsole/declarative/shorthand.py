@@ -132,7 +132,7 @@ def _normalize_frame_shorthand(data: dict[str, Any]) -> dict[str, Any]:
     }
 
     # Copy other keys
-    for key in ("title", "subtitle", "border", "effect", "width", "padding", "style"):
+    for key in ("title", "subtitle", "border", "effect", "width", "padding", "align", "style"):
         if key in data:
             result[key] = data[key]
 
@@ -221,7 +221,7 @@ def _normalize_inferred_frame(data: dict[str, Any]) -> dict[str, Any]:
         result["content"] = normalize(data["content"])
 
     # Copy other keys
-    for key in ("title", "subtitle", "border", "effect", "width", "padding", "style"):
+    for key in ("title", "subtitle", "border", "effect", "width", "padding", "align", "style"):
         if key in data:
             result[key] = data[key]
 

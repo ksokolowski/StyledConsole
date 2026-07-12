@@ -138,12 +138,12 @@ def _try_rgb_pattern(value: str) -> RGBColor | None:
     return None
 
 
-@lru_cache(maxsize=512)
 def parse_color(value: str, include_extended: bool = True) -> RGBColor:
     """Parse color string in any supported format to RGB tuple.
 
     Cached with LRU cache (512 entries) for performance in loops.
-    Input is normalized (lowercase, stripped) before caching for better hit ratio.
+    Input is normalized (lowercase, stripped) before caching, so "RED",
+    "red" and " red " share one cache entry.
 
     Supported formats:
     - Hex: "#FF0000", "#f00", "FF0000"
@@ -179,9 +179,13 @@ def parse_color(value: str, include_extended: bool = True) -> RGBColor:
         >>> parse_color("puke_green")  # Extended
         (154, 174, 7)
     """
-    # Normalize for caching: strip whitespace and lowercase
-    # This ensures "RED", "red", " red " all hit the same cache entry
-    value_normalized = value.strip().lower()
+    return _parse_color_cached(value.strip().lower(), include_extended)
+
+
+@lru_cache(maxsize=512)
+def _parse_color_cached(value_normalized: str, include_extended: bool) -> RGBColor:
+    """Cached parse for an already-normalized color string."""
+    value = value_normalized
 
     # Try named colors first (CSS4 + Rich)
     named_result = _try_named_color(value_normalized)
@@ -196,8 +200,8 @@ def parse_color(value: str, include_extended: bool = True) -> RGBColor:
         if extended_hex:
             return hex_to_rgb(extended_hex)
 
-    # Try hex format (use original stripped value to preserve case for regex)
-    value_stripped = value.strip()
+    # Try hex format (hex pattern is case-insensitive)
+    value_stripped = value
     if HEX_PATTERN.match(value_stripped):
         return hex_to_rgb(value_stripped)
 
@@ -247,7 +251,7 @@ def interpolate_rgb(
 
     Example:
         >>> interpolate_rgb((255, 0, 0), (0, 0, 255), 0.5)
-        (128, 0, 128)
+        (127, 0, 127)
     """
 
     from rich.color import ColorTriplet, blend_rgb
@@ -284,11 +288,11 @@ def interpolate_color(
 
     Example:
         >>> interpolate_color("#000000", "#FFFFFF", 0.5)
-        '#808080'
+        '#7F7F7F'
         >>> interpolate_color("red", "blue", 0.5)
-        '#800080'
+        '#7F007F'
         >>> interpolate_color((255, 0, 0), (0, 0, 255), 0.5)
-        '#800080'
+        '#7F007F'
     """
     # Parse colors to RGB
     start_rgb = start if isinstance(start, tuple) else parse_color(start)
@@ -673,6 +677,11 @@ def apply_dim(color: str | RGBColor | None, factor: float = 0.5) -> str | RGBCol
     """
     if color is None:
         return None
+
+    # Clamp: factor > 1.0 produced invalid RGB tuples (e.g. (300, 150, 75))
+    # that crash rgb_to_hex downstream, while the string path silently
+    # clamped — now both paths behave identically.
+    factor = max(0.0, min(1.0, factor))
 
     if isinstance(color, tuple):
         # Handle RGB tuple

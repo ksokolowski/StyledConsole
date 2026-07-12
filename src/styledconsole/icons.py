@@ -134,8 +134,6 @@ class Icon:
         """Return plain ASCII without color markup."""
         return self.ascii
 
-        return self.ascii
-
 
 class IconRegistry(Registry[Icon]):
     """Registry for terminal-adaptive icons."""
@@ -188,7 +186,7 @@ class IconProvider:
 
         Note: This returns a copy of the registry's internal store.
         """
-        return self._registry._items
+        return dict(self._registry._items)
 
     def __getattr__(self, name: str) -> Icon:
         """Get icon by attribute name (case-sensitive, uppercase only).
@@ -235,11 +233,13 @@ class IconProvider:
             Icon object or None if not found
         """
         mapping = EMOJI_TO_ICON.get(emoji)
-        if mapping:
-            # Find the name by matching emoji
-            for _name, icon in self._icons.items():
-                if icon.emoji == emoji:
-                    return icon
+        if mapping is None:
+            return None
+        # Registry stores icons by lowercase name; the mapping gives us the
+        # ascii form, so resolve by scanning only on the rare miss.
+        for icon in self._registry._items.values():
+            if icon.emoji == emoji:
+                return icon
         return None
 
     def list_icons(self) -> list[str]:
@@ -301,56 +301,6 @@ class IconProvider:
             "buildings": list(BUILDING_ICONS.keys()),
             "animals": list(ANIMAL_ICONS.keys()),
             "flags": list(FLAG_ICONS.keys()),
-        }
-        # Import category dicts to build the mapping
-        from styledconsole.utils.icon_data import (
-            ACTIVITY_ICONS,
-            ANIMAL_ICONS,
-            ARROW_ICONS,
-            BOOK_ICONS,
-            BUILDING_ICONS,
-            COMM_ICONS,
-            DOCUMENT_ICONS,
-            FLAG_ICONS,
-            FOOD_ICONS,
-            HEART_ICONS,
-            MATH_ICONS,
-            MONEY_ICONS,
-            PEOPLE_ICONS,
-            PLANT_ICONS,
-            STARS_ICONS,
-            STATUS_ICONS,
-            SYMBOL_ICONS,
-            TECH_ICONS,
-            TIME_ICONS,
-            TOOLS_ICONS,
-            TRANSPORT_ICONS,
-            WEATHER_ICONS,
-        )
-
-        return {
-            "status": list(STATUS_ICONS.keys()),
-            "stars": list(STARS_ICONS.keys()),
-            "documents": list(DOCUMENT_ICONS.keys()),
-            "books": list(BOOK_ICONS.keys()),
-            "technology": list(TECH_ICONS.keys()),
-            "tools": list(TOOLS_ICONS.keys()),
-            "activities": list(ACTIVITY_ICONS.keys()),
-            "transport": list(TRANSPORT_ICONS.keys()),
-            "weather": list(WEATHER_ICONS.keys()),
-            "plants": list(PLANT_ICONS.keys()),
-            "food": list(FOOD_ICONS.keys()),
-            "people": list(PEOPLE_ICONS.keys()),
-            "arrows": list(ARROW_ICONS.keys()),
-            "symbols": list(SYMBOL_ICONS.keys()),
-            "math": list(MATH_ICONS.keys()),
-            "hearts": list(HEART_ICONS.keys()),
-            "money": list(MONEY_ICONS.keys()),
-            "time": list(TIME_ICONS.keys()),
-            "communication": list(COMM_ICONS.keys()),
-            "buildings": list(BUILDING_ICONS.keys()),
-            "flags": list(FLAG_ICONS.keys()),
-            "animals": list(ANIMAL_ICONS.keys()),
         }
 
     def __len__(self) -> int:

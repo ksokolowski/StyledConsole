@@ -278,7 +278,7 @@ class RenderPolicy:
         """
         if self.force_ascii_icons or not self.emoji:
             return "ascii"
-        return "emoji" if self.emoji else "auto"
+        return "emoji"
 
     def apply_to_icons(self) -> None:
         """Apply this policy to the global Icon Provider.

@@ -135,17 +135,39 @@ class TableBuilder(BaseBuilder[Table]):
         self._effect = _resolve_effect(effect)
         return self
 
-    def style(self, color: str | None = None, bold: bool = False) -> TableBuilder:
-        """Set default text style.
+    def style(
+        self,
+        color: str | None = None,
+        background: str | None = None,
+        bold: bool = False,
+        italic: bool = False,
+        underline: bool = False,
+        dim: bool = False,
+        strikethrough: bool = False,
+    ) -> TableBuilder:
+        """Set text style (same parameter set across all builders).
 
         Args:
             color: Text color.
+            background: Background color.
             bold: Bold text.
+            italic: Italic text.
+            underline: Underlined text.
+            dim: Dimmed text.
+            strikethrough: Strikethrough text.
 
         Returns:
             Self for chaining.
         """
-        self._style = Style(color=color, bold=bold)
+        self._style = Style(
+            color=color,
+            background=background,
+            bold=bold,
+            italic=italic,
+            underline=underline,
+            dim=dim,
+            strikethrough=strikethrough,
+        )
         return self
 
     def _validate(self) -> list[str]:

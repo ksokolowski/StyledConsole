@@ -194,3 +194,38 @@ def test_truncation_never_exceeds_target(clean_width_cache):
         truncated = truncate_to_width("❤️" * 10, 10)
         assert visual_width(truncated) <= 10
         assert "‍" not in truncated[-1:]
+
+
+# ------------------------------------------------------- field parity
+
+
+def test_frame_align_changes_terminal_output():
+    from styledconsole.rendering import RenderContext
+
+    ctx = RenderContext(width=40)
+    left = TerminalRenderer().render_to_string(
+        Frame(content=Text(content="x"), width=20), context=ctx
+    )
+    right = TerminalRenderer().render_to_string(
+        Frame(content=Text(content="x"), width=20, align="right"), context=ctx
+    )
+    assert left != right
+
+
+def test_layout_items_alias_creates_children():
+    obj = create({"type": "layout", "items": [{"type": "text", "content": "x"}]})
+    assert len(obj.children) == 1
+
+
+def test_html_frame_subtitle_and_width_render():
+    out = HTMLRenderer().render(Frame(content=Text(content="x"), subtitle="sub", width=30))
+    assert "sub" in out
+    assert "width: 30ch" in out
+
+
+def test_solid_and_rounded_borders_differ():
+    solid = TerminalRenderer().render_to_string(Frame(content=Text(content="x"), border="solid"))
+    rounded = TerminalRenderer().render_to_string(
+        Frame(content=Text(content="x"), border="rounded")
+    )
+    assert solid != rounded

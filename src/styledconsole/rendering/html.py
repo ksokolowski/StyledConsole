@@ -196,9 +196,18 @@ class HTMLRenderer(BaseRenderer):
 
         border_style = self._get_border_css(obj.border, obj.effect)
         padding_style = f"padding: {obj.padding * 8}px;"
+        width_style = f"width: {obj.width}ch;" if obj.width else ""
+        align_style = f"text-align: {obj.align};" if obj.align != "left" else ""
+
+        subtitle_html = ""
+        if obj.subtitle:
+            subtitle_html = f'<div class="frame-subtitle">{html.escape(obj.subtitle)}</div>'
 
         if self._style_mode == "inline":
-            style = f"{border_style} {padding_style} margin: 8px 0; font-family: monospace;"
+            style = (
+                f"{border_style} {padding_style} {width_style} {align_style} "
+                "margin: 8px 0; font-family: monospace;"
+            )
 
             title_html = ""
             if obj.title:
@@ -206,9 +215,15 @@ class HTMLRenderer(BaseRenderer):
                 title_style = "font-weight: bold; margin-bottom: 4px;"
                 title_html = f'<div style="{title_style}">{escaped_title}</div>'
 
+            if obj.subtitle:
+                subtitle_html = (
+                    f'<div style="opacity: 0.7; margin-top: 4px;">{html.escape(obj.subtitle)}</div>'
+                )
+
             return f"""<div style="{style}">
     {title_html}
     <div>{content}</div>
+    {subtitle_html}
 </div>"""
         else:
             classes = ["styled-frame", f"border-{_safe_class_token(obj.border)}"]
@@ -219,9 +234,13 @@ class HTMLRenderer(BaseRenderer):
             if obj.title:
                 title_html = f'<div class="frame-title">{html.escape(obj.title)}</div>'
 
-            return f"""<div class="{" ".join(classes)}">
+            inline_extras = f"{width_style} {align_style}".strip()
+            style_attr = f' style="{inline_extras}"' if inline_extras else ""
+
+            return f"""<div class="{" ".join(classes)}"{style_attr}>
     {title_html}
     <div class="frame-content">{content}</div>
+    {subtitle_html}
 </div>"""
 
     def _render_banner(self, obj: Banner, context: RenderContext) -> str:
@@ -251,10 +270,20 @@ class HTMLRenderer(BaseRenderer):
             th_style = f"border: 1px solid {border_color}; padding: 8px; text-align: left;"
             td_style = f"border: 1px solid {border_color}; padding: 8px;"
 
-            # Build header
-            headers = "".join(
-                f'<th style="{th_style}">{html.escape(col.header)}</th>' for col in obj.columns
-            )
+            # Build header, honoring per-column width/align/style
+            header_cells = []
+            for col in obj.columns:
+                col_style = th_style
+                if col.width:
+                    col_style += f" width: {col.width}ch;"
+                if col.align:
+                    col_style += f" text-align: {col.align};"
+                if col.style:
+                    extra = self._style_to_css(col.style)
+                    if extra:
+                        col_style += f" {extra};"
+                header_cells.append(f'<th style="{col_style}">{html.escape(col.header)}</th>')
+            headers = "".join(header_cells)
 
             # Build rows
             rows = []

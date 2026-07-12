@@ -36,8 +36,16 @@ if TYPE_CHECKING:
 _CUSTOM_FILTERS: dict[str, Any] = {}
 
 
-def _get_jinja_env() -> Any:
+def _get_jinja_env(*, trusted: bool = False) -> Any:
     """Get configured Jinja2 environment.
+
+    Args:
+        trusted: When False (default) templates render inside Jinja2's
+            SandboxedEnvironment — attribute access that would reach
+            interpreter internals (``__globals__``, ``__subclasses__``…)
+            raises SecurityError. Styling templates are configs, not
+            programs; pass trusted=True only for templates you author
+            yourself and that genuinely need unrestricted expressions.
 
     Returns:
         Jinja2 Environment with custom filters.
@@ -47,12 +55,14 @@ def _get_jinja_env() -> Any:
     """
     try:
         from jinja2 import BaseLoader, Environment, StrictUndefined
+        from jinja2.sandbox import SandboxedEnvironment
     except ImportError as e:
         raise ImportError(
             "Jinja2 is required for Jinja template support: pip install styledconsole[jinja]"
         ) from e
 
-    env = Environment(
+    env_cls = Environment if trusted else SandboxedEnvironment
+    env = env_cls(
         loader=BaseLoader(),
         undefined=StrictUndefined,
         trim_blocks=True,
@@ -173,6 +183,7 @@ def render_jinja(
     *,
     format: str = "yaml",
     use_shorthand: bool = True,
+    trusted: bool = False,
     **variables: Any,
 ) -> ConsoleObject:
     """Render a Jinja2 template to a ConsoleObject.
@@ -198,8 +209,12 @@ def render_jinja(
         ... effect: "{{ 'ocean' if success else 'fire' }}"
         ... '''
         >>> obj = render_jinja(template, title="Status", message="OK", success=True)
+
+    Note:
+        Templates render sandboxed by default (see _get_jinja_env); pass
+        trusted=True only for templates you author yourself.
     """
-    env = _get_jinja_env()
+    env = _get_jinja_env(trusted=trusted)
     jinja_template = env.from_string(template)
     rendered = jinja_template.render(**variables)
 
@@ -221,6 +236,7 @@ def load_jinja_file(
     *,
     format: str | None = None,
     use_shorthand: bool = True,
+    trusted: bool = False,
     **variables: Any,
 ) -> ConsoleObject:
     """Load and render a Jinja2 template file.
@@ -264,12 +280,15 @@ def load_jinja_file(
         template,
         format=format,
         use_shorthand=use_shorthand,
+        trusted=trusted,
         **variables,
     )
 
 
 def render_jinja_string(
     template: str,
+    *,
+    trusted: bool = False,
     **variables: Any,
 ) -> str:
     """Render a Jinja2 template to a string (without parsing).
@@ -283,7 +302,7 @@ def render_jinja_string(
     Returns:
         Rendered string.
     """
-    env = _get_jinja_env()
+    env = _get_jinja_env(trusted=trusted)
     jinja_template = env.from_string(template)
     return jinja_template.render(**variables)
 

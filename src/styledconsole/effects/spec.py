@@ -113,7 +113,6 @@ class EffectSpec:
     direction: Literal["vertical", "horizontal", "diagonal"] = "vertical"
     target: Literal["content", "border", "both"] = "both"
     layer: Literal["foreground", "background"] = "foreground"
-    background_colors: tuple[str, ...] | None = None
     saturation: float = 1.0
     brightness: float = 1.0
     reverse: bool = False

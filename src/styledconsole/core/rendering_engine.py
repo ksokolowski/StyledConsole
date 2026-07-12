@@ -309,8 +309,8 @@ class RenderingEngine:
         """Build the top border line with optional title."""
         top_bar = box_style.top * inner_width
 
-        # A title too long for the frame is truncated with an ellipsis
-        # (matching BorderStyle.render_top_border), never silently dropped.
+        # A title too long for the frame is truncated with an ellipsis,
+        # never silently dropped.
         if adj_title and title_width > inner_width - 2 and inner_width > 2:
             from styledconsole.utils.text import truncate_to_width, visual_width
 
@@ -536,73 +536,6 @@ class RenderingEngine:
             if indent > 0:
                 self._rich_console.print(" " * indent, end="")
             self._rich_console.print(text_obj, highlight=False, soft_wrap=False)
-
-    def _build_content_renderable(
-        self,
-        content_str: str,
-        *,
-        content_color: str | None,
-        start_color: str | None,
-        end_color: str | None,
-    ) -> RichText:
-        """Return a Rich Text renderable for frame content.
-
-        Applies ANSI-aware handling and gradient/color styling. Separated from
-        print_frame to keep responsibilities focused:
-
-        - Detect ANSI → convert to Text early (skip further styling)
-        - Multi-line gradients → per-line interpolation
-        - Single-line gradient → start_color only
-        - Solid color → wrap entire content in Rich markup
-
-        Returns:
-            RichText instance with no_wrap=True to prevent wrapping.
-        """
-        from rich.text import Text
-
-        # If ANSI already present (e.g., prior gradient/banner), wrap via Text.from_ansi
-        if "\x1b" in content_str:
-            text_obj = Text.from_ansi(content_str)
-            text_obj.no_wrap = True
-            text_obj.overflow = "ignore"
-            return text_obj
-
-        # Gradient application
-        if start_color and end_color:
-            lines = content_str.split("\n")
-            if len(lines) > 1:
-                from styledconsole.effects.engine import apply_gradient
-                from styledconsole.effects.strategies import Both, LinearGradient, VerticalPosition
-
-                # Apply gradient to all content (ignoring borders since this is just a text block)
-                styled_lines = apply_gradient(
-                    lines,
-                    position_strategy=VerticalPosition(),
-                    color_source=LinearGradient(start_color, end_color),
-                    target_filter=Both(),
-                    border_chars=set(),  # No borders in content block
-                )
-
-                # Create Text with markup then set no_wrap
-                text_obj = Text.from_ansi("\n".join(styled_lines))
-                text_obj.no_wrap = True
-                text_obj.overflow = "ignore"
-                return text_obj
-            else:
-                text_obj = Text.from_markup(f"[{start_color}]{content_str}[/]")
-                text_obj.no_wrap = True
-                text_obj.overflow = "ignore"
-                return text_obj
-
-        # Solid color
-        if content_color:
-            text_obj = Text.from_markup(f"[{content_color}]{content_str}[/]")
-            text_obj.no_wrap = True
-            text_obj.overflow = "ignore"
-            return text_obj
-
-        # No styling needed - wrap in Text to control wrapping behavior
-        return Text(content_str, no_wrap=True, overflow="ignore")
 
     def _get_figlet(self, font: str) -> pyfiglet.Figlet:
         """Get cached Figlet instance for a font.

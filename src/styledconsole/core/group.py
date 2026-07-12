@@ -39,7 +39,6 @@ class CapturedFrame:
     content: str | list[str]
     kwargs: dict[str, Any]
     explicit: frozenset[str] = frozenset()
-    rendered: str | None = None  # Cached rendered output
 
 
 @dataclass
@@ -192,7 +191,6 @@ class FrameGroupContext:
                 context=ctx,
             )
             rendered_frames.append(rendered)
-            frame.rendered = rendered
 
         # Join with gap
         if self.gap > 0:
@@ -274,9 +272,7 @@ class FrameGroupContext:
         """Output to parent group (if nested) or print directly."""
         if self._parent_group is not None:
             # We're nested - capture as a single "frame" in parent
-            self._parent_group._captured_frames.append(
-                CapturedFrame(content=output, kwargs={}, rendered=output)
-            )
+            self._parent_group._captured_frames.append(CapturedFrame(content=output, kwargs={}))
         else:
             # Top-level group - print the output
             self.console._print_ansi_output(output, self.align)

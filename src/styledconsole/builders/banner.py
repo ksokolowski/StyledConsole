@@ -83,18 +83,34 @@ class BannerBuilder(BaseBuilder[Banner]):
         color: str | None = None,
         background: str | None = None,
         bold: bool = False,
+        italic: bool = False,
+        underline: bool = False,
+        dim: bool = False,
+        strikethrough: bool = False,
     ) -> BannerBuilder:
-        """Set text style.
+        """Set text style (same parameter set across all builders).
 
         Args:
             color: Text color.
             background: Background color.
             bold: Bold text.
+            italic: Italic text.
+            underline: Underlined text.
+            dim: Dimmed text.
+            strikethrough: Strikethrough text.
 
         Returns:
             Self for chaining.
         """
-        self._style = Style(color=color, background=background, bold=bold)
+        self._style = Style(
+            color=color,
+            background=background,
+            bold=bold,
+            italic=italic,
+            underline=underline,
+            dim=dim,
+            strikethrough=strikethrough,
+        )
         return self
 
     def _validate(self) -> list[str]:

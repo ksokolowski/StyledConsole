@@ -20,7 +20,7 @@ Example:
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
@@ -162,10 +162,17 @@ class ConsoleObject:
         Returns:
             Dict of additional fields to serialize.
         """
+        # Walk live field values with getattr — asdict() deep-converts
+        # nested dataclasses to plain dicts first, which made the
+        # ConsoleObject/Style branches below dead code: nested objects
+        # serialized without their "type" key (breaking from_dict
+        # round-trips) and leaked style: None entries.
         result: dict[str, Any] = {}
-        for key, value in asdict(self).items():
+        for f in fields(self):
+            key = f.name
             if key == "style":
                 continue
+            value = getattr(self, key)
             if value is None:
                 continue
             # Handle nested ConsoleObjects

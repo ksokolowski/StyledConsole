@@ -165,8 +165,9 @@ class FrameBuilder(BaseBuilder[Frame]):
         italic: bool = False,
         underline: bool = False,
         dim: bool = False,
+        strikethrough: bool = False,
     ) -> FrameBuilder:
-        """Set text style.
+        """Set text style (same parameter set across all builders).
 
         Args:
             color: Text color.
@@ -175,6 +176,7 @@ class FrameBuilder(BaseBuilder[Frame]):
             italic: Italic text.
             underline: Underlined text.
             dim: Dimmed text.
+            strikethrough: Strikethrough text.
 
         Returns:
             Self for chaining.
@@ -186,6 +188,7 @@ class FrameBuilder(BaseBuilder[Frame]):
             italic=italic,
             underline=underline,
             dim=dim,
+            strikethrough=strikethrough,
         )
         return self
 

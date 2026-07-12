@@ -116,6 +116,41 @@ class LayoutBuilder(BaseBuilder[Layout]):
             self._columns = columns
         return self
 
+    def style(
+        self,
+        color: str | None = None,
+        background: str | None = None,
+        bold: bool = False,
+        italic: bool = False,
+        underline: bool = False,
+        dim: bool = False,
+        strikethrough: bool = False,
+    ) -> LayoutBuilder:
+        """Set text style (same parameter set across all builders).
+
+        Args:
+            color: Text color.
+            background: Background color.
+            bold: Bold text.
+            italic: Italic text.
+            underline: Underlined text.
+            dim: Dimmed text.
+            strikethrough: Strikethrough text.
+
+        Returns:
+            Self for chaining.
+        """
+        self._style = Style(
+            color=color,
+            background=background,
+            bold=bold,
+            italic=italic,
+            underline=underline,
+            dim=dim,
+            strikethrough=strikethrough,
+        )
+        return self
+
     def gap(self, gap: int) -> LayoutBuilder:
         """Set gap between children.
 
