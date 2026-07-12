@@ -53,6 +53,14 @@ class StyledTable(Table):
         """
         self._policy = policy or get_default_policy()
 
+        # Title and caption obey policy.emoji like cells do — they are
+        # typically built via f-strings before the table exists, so raw
+        # emoji leaked through when the policy disabled them.
+        if not self._policy.emoji:
+            for key in ("title", "caption"):
+                if kwargs.get(key) is not None:
+                    kwargs[key] = sanitize_emoji_content(kwargs[key], with_color=True)
+
         # Handle box style selection based on policy
         if box is None:
             # If border_style name is provided, use it with policy fallback

@@ -28,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   disabled (console fonts have no emoji glyphs); box drawing and color
   stay enabled.
 
+- **Raw Rich renderables align on VTE terminals**: the scoped Rich
+  cell_len patch (built for exports in 0.11.0) now also activates during
+  terminal rendering when the VTE width mode is in effect, so plain
+  rich.Table/Panel objects printed through Console measure with the
+  VTE-accurate model instead of Rich's own tables
+- **StyledTable title/caption obey policy.emoji** like cells do (raw
+  emoji from f-string titles previously leaked through when the policy
+  disabled emoji)
+
 ### CI
 
 - setup-uv cache keyed on pyproject.toml (uv.lock is untracked, so the

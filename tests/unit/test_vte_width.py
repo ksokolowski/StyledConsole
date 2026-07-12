@@ -168,3 +168,63 @@ class TestVteDetectionBoundaries:
                 assert visual_width("👨‍💻") == 2
             finally:
                 visual_width.cache_clear()
+
+
+class TestRawRichAlignmentUnderVte:
+    """Raw Rich renderables printed through Console must align in VTE."""
+
+    def test_raw_rich_table_with_emoji_aligns(self, monkeypatch):
+        import io
+
+        monkeypatch.setenv("VTE_VERSION", "7802")
+        monkeypatch.setenv("TERM", "xterm-256color")
+        monkeypatch.delenv("TERM_PROGRAM", raising=False)
+        visual_width.cache_clear()
+        try:
+            from rich.table import Table
+
+            from styledconsole import Console
+            from styledconsole.policy import RenderPolicy
+            from styledconsole.utils.text import strip_ansi
+
+            buffer = io.StringIO()
+            console = Console(file=buffer, policy=RenderPolicy(color=False), width=80)
+
+            table = Table(title="raw rich")
+            table.add_column("Service")
+            table.add_column("Status")
+            table.add_row("☁️ API Gateway", "🟢 Online")
+            table.add_row("⚡ Cache", "⚠️ Degraded")
+            table.add_row("Flag 🇵🇱", "✔ ok")
+            console.print(table)
+
+            lines = [
+                strip_ansi(line)
+                for line in buffer.getvalue().splitlines()
+                if "│" in line or "┼" in line
+            ]
+            widths = {vte_render_width(line) for line in lines}
+            assert len(widths) == 1, f"raw Rich table misaligned in VTE: {sorted(widths)}"
+        finally:
+            visual_width.cache_clear()
+
+
+class TestStyledTableTitleSanitization:
+    def test_title_and_caption_obey_emoji_policy(self):
+        from styledconsole.policy import RenderPolicy
+        from styledconsole.table import StyledTable
+
+        table = StyledTable(
+            title="🌐 Cluster",
+            caption="🚀 fast",
+            policy=RenderPolicy(emoji=False),
+        )
+        assert "🌐" not in str(table.title)
+        assert "🚀" not in str(table.caption)
+
+    def test_title_kept_when_emoji_allowed(self):
+        from styledconsole.policy import RenderPolicy
+        from styledconsole.table import StyledTable
+
+        table = StyledTable(title="🌐 Cluster", policy=RenderPolicy(emoji=True))
+        assert "🌐" in str(table.title)

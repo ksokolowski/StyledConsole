@@ -135,11 +135,16 @@ def _render_target_scope(target):
     nesting), so terminal consoles in the same process are unaffected
     and the patch can never be left applied or missing.
     """
-    from styledconsole.utils.text import _render_target_context
+    from styledconsole.utils.text import _current_width_mode, _render_target_context
 
     global _cell_len_patch_depth
 
-    needs_patch = target in ("image", "html")
+    # Exports always need Rich's layout math to agree with visual_width.
+    # Terminal rendering needs it too when the width mode diverges from
+    # Rich's own tables — i.e. VTE terminals (GNOME/vte#2909), where raw
+    # Rich renderables (tables, panels) printed through this Console
+    # would otherwise misalign.
+    needs_patch = target in ("image", "html") or _current_width_mode() == "vte"
     token = _render_target_context.set(target)
     if needs_patch:
         _cell_len_patch_depth += 1
