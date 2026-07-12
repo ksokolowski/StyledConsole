@@ -198,14 +198,13 @@ def _current_width_mode() -> str:
         return "kitty" if _is_kitty_terminal() else "modern"
 
     # VTE-based terminals (Ptyxis, GNOME Terminal) render emoji
-    # per-codepoint (GNOME/vte#2909): ZWJ sequences draw as separate
-    # glyphs and VS16 emoji draw narrow. The legacy sum-of-parts model
-    # matches that; STYLEDCONSOLE_MODERN_TERMINAL=1 overrides once a
-    # fixed VTE ships.
+    # per-codepoint (GNOME/vte#2909); the dedicated "vte" mode emulates
+    # VTE's exact width algorithm. STYLEDCONSOLE_MODERN_TERMINAL=1
+    # overrides once a fixed VTE ships.
     from styledconsole.utils.terminal import is_vte_terminal
 
     if is_vte_terminal():
-        return "legacy"
+        return "vte"
 
     return "standard"
 
@@ -218,11 +217,40 @@ def _grapheme_width(grapheme: str, mode: str) -> int:
     """
     if mode == "export":
         return _grapheme_width_export(grapheme)
+    if mode == "vte":
+        return _grapheme_width_vte(grapheme)
     if mode == "legacy" and (len(grapheme) > 1 or any(_is_skin_tone_modifier(c) for c in grapheme)):
         return _grapheme_width_legacy(grapheme)
     if mode in ("modern", "kitty"):
         return _grapheme_width_modern(grapheme, kitty=(mode == "kitty"))
     return _grapheme_width_standard(grapheme)
+
+
+def _grapheme_width_vte(grapheme: str) -> int:
+    """Exact emulation of VTE's per-codepoint width algorithm.
+
+    VTE (Ptyxis, GNOME Terminal) advances the cursor per codepoint
+    (GNOME/vte#2909): zero for zero-width characters (combining marks,
+    format chars like ZWJ/VS16), two for East-Asian Wide/Fullwidth, one
+    for everything else. Measuring the same way is the only model that
+    keeps frames aligned there — notably regional-indicator flags are
+    1+1=2 cells (wcwidth says 2 each) and text-presentation symbols
+    like U+26A0 are 1 cell (emoji.is_emoji says 2).
+    """
+    import unicodedata
+
+    width = 0
+    for char in grapheme:
+        cp = ord(char)
+        category = unicodedata.category(char)
+        # g_unichar_iszerowidth: Mn/Me/Cf (except soft hyphen), ZWSP
+        if cp != 0x00AD and (category in ("Mn", "Me", "Cf") or cp == 0x200B):
+            continue
+        if unicodedata.east_asian_width(char) in ("W", "F"):
+            width += 2
+        else:
+            width += 1
+    return width
 
 
 def _grapheme_width_legacy(grapheme: str) -> int:

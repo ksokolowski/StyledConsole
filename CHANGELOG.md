@@ -9,11 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **VTE-based terminals (Ptyxis, GNOME Terminal)**: emoji widths now use
-  the sum-of-parts model matching how VTE actually renders (per-codepoint
-  wcwidth, GNOME/vte#2909) — ZWJ sequences count as separate glyphs and
-  VS16 emoji as narrow, so frames stay aligned. Detected via VTE_VERSION;
-  `STYLEDCONSOLE_MODERN_TERMINAL=1` overrides once a fixed VTE ships.
+- **VTE-based terminals (Ptyxis, GNOME Terminal)**: a dedicated "vte"
+  width mode emulates VTE's exact per-codepoint cursor-advance algorithm
+  (GNOME/vte#2909) — ZWJ sequences count as separate glyphs, VS16 emoji
+  as narrow, regional-indicator flags as 2 cells (not wcwidth's 4), and
+  text-presentation symbols (⚠ ☀ ✔) as 1 cell — so frames stay aligned.
+  Detected via VTE_VERSION; `STYLEDCONSOLE_MODERN_TERMINAL=1` overrides
+  once a fixed VTE ships. Property tests verify every registered icon
+  and an emoji corpus against an independent emulation of VTE's
+  algorithm, and the Examples repo gained a validator that sweeps all
+  example sources the same way.
 - **DEC VT-family terminals** (`TERM=vt100`/`vt220`/...): policy now
   degrades to pure-ASCII borders, no color, no emoji (previously only
   `TERM=dumb` triggered degradation; VT terminals received Unicode + 
