@@ -154,6 +154,43 @@ class TestRenderPolicyFromEnv:
             assert policy.emoji is True
             assert policy.force_ascii_icons is False
 
+    def test_vt_family_terminal_full_ascii(self) -> None:
+        """DEC VT terminals get ASCII borders, no color, no emoji."""
+        for term in ("vt100", "vt102", "vt220", "vt320", "vt52"):
+            os.environ["TERM"] = term
+            with patch("sys.stdout.isatty", return_value=True):
+                policy = RenderPolicy.from_env()
+                assert policy.unicode is False, term
+                assert policy.color is False, term
+                assert policy.emoji is False, term
+                assert policy.force_ascii_icons is True, term
+
+    def test_vte_terminal_is_not_vt_family(self) -> None:
+        """Modern VTE-based terminals must not match the DEC VT family."""
+        os.environ["TERM"] = "vte-256color"
+        with patch("sys.stdout.isatty", return_value=True):
+            policy = RenderPolicy.from_env()
+            assert policy.unicode is True
+            assert policy.emoji is True
+
+    def test_linux_console_no_emoji(self) -> None:
+        """Linux console keeps unicode/color but never emits emoji."""
+        os.environ["TERM"] = "linux"
+        with patch("sys.stdout.isatty", return_value=True):
+            policy = RenderPolicy.from_env()
+            assert policy.unicode is True
+            assert policy.emoji is False
+            assert policy.force_ascii_icons is True
+
+    def test_vt_force_color_escape_hatch(self) -> None:
+        """FORCE_COLOR overrides the VT monochrome default."""
+        os.environ["TERM"] = "vt220"
+        os.environ["FORCE_COLOR"] = "1"
+        with patch("sys.stdout.isatty", return_value=True):
+            policy = RenderPolicy.from_env()
+            assert policy.color is True
+            assert policy.emoji is False  # emoji stays off
+
     def test_force_color_npm_depth_values(self) -> None:
         """FORCE_COLOR=2/3 (npm color-depth convention) forces color."""
         os.environ["FORCE_COLOR"] = "2"

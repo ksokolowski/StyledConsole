@@ -196,6 +196,17 @@ def _current_width_mode() -> str:
         return "legacy"
     if _is_modern_terminal_mode():
         return "kitty" if _is_kitty_terminal() else "modern"
+
+    # VTE-based terminals (Ptyxis, GNOME Terminal) render emoji
+    # per-codepoint (GNOME/vte#2909): ZWJ sequences draw as separate
+    # glyphs and VS16 emoji draw narrow. The legacy sum-of-parts model
+    # matches that; STYLEDCONSOLE_MODERN_TERMINAL=1 overrides once a
+    # fixed VTE ships.
+    from styledconsole.utils.terminal import is_vte_terminal
+
+    if is_vte_terminal():
+        return "legacy"
+
     return "standard"
 
 

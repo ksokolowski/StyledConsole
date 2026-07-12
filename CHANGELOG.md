@@ -5,6 +5,32 @@ All notable changes to StyledConsole will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.11.1
+
+### Fixed
+
+- **VTE-based terminals (Ptyxis, GNOME Terminal)**: emoji widths now use
+  the sum-of-parts model matching how VTE actually renders (per-codepoint
+  wcwidth, GNOME/vte#2909) — ZWJ sequences count as separate glyphs and
+  VS16 emoji as narrow, so frames stay aligned. Detected via VTE_VERSION;
+  `STYLEDCONSOLE_MODERN_TERMINAL=1` overrides once a fixed VTE ships.
+- **DEC VT-family terminals** (`TERM=vt100`/`vt220`/...): policy now
+  degrades to pure-ASCII borders, no color, no emoji (previously only
+  `TERM=dumb` triggered degradation; VT terminals received Unicode + 
+  truecolor + emoji). `FORCE_COLOR` remains the escape hatch. A leaked
+  `COLORTERM=truecolor` no longer upgrades VT terminals to truecolor.
+- **Linux framebuffer console** (`TERM=linux`): emoji and emoji icons are
+  disabled (console fonts have no emoji glyphs); box drawing and color
+  stay enabled.
+
+### CI
+
+- setup-uv cache keyed on pyproject.toml (uv.lock is untracked, so the
+  cache never invalidated); actions updated off deprecated Node 20
+  (checkout v7, setup-uv v8.3.2, codecov-action v7)
+
+______________________________________________________________________
+
 ## [0.11.0] - 2026-07-12
 
 ### 🔍 Code Review Remediation

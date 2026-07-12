@@ -178,8 +178,10 @@ def detect_terminal_capabilities() -> TerminalProfile:
     terminal_name = _detect_modern_terminal()
     modern_emoji = terminal_name is not None
 
-    # Modern terminals are always emoji-safe
-    if modern_emoji:
+    # Modern terminals are always emoji-safe — unless TERM explicitly
+    # names an emoji-incapable family (a leaked TERM_PROGRAM from the
+    # outer terminal must not win over TERM=vt100/linux)
+    if modern_emoji and not is_emoji_incapable_terminal(term):
         emoji_safe = True
 
     return TerminalProfile(
@@ -209,6 +211,13 @@ def _detect_color_depth(term: str, colorterm: str, ansi_support: bool) -> int:
     if not ansi_support:
         return 0
 
+    # DEC VT-family terminals are monochrome-safe by default. Checked
+    # before COLORTERM: an inherited COLORTERM=truecolor (ssh/tmux leak)
+    # must not make a vt100 receive truecolor SGR sequences.
+    # FORCE_COLOR / SC_FORCE_COLOR_SYSTEM remain the escape hatches.
+    if is_vt_family_terminal(term):
+        return 0
+
     # Check for truecolor support
     if colorterm in ("truecolor", "24bit"):
         return 16777216  # 2^24 colors
@@ -228,12 +237,54 @@ def _detect_color_depth(term: str, colorterm: str, ansi_support: bool) -> int:
     return 8 if ansi_support else 0
 
 
+def is_vt_family_terminal(term: str | None = None) -> bool:
+    """Whether TERM names a DEC VT-family terminal (vt100, vt220, vt52...).
+
+    These predate UTF-8: emoji glyphs don't exist, box drawing uses the
+    DEC Special Graphics charset rather than Unicode, and most models are
+    monochrome. Requires a digit after "vt" so modern VTE-based terminals
+    (TERM=vte-256color) never match.
+    """
+    if term is None:
+        term = os.environ.get("TERM", "")
+    base = term.lower().split("-")[0]
+    return base.startswith("vt") and len(base) > 2 and base[2].isdigit()
+
+
+def is_vte_terminal() -> bool:
+    """Whether we run inside a VTE-based terminal (Ptyxis, GNOME Terminal...).
+
+    VTE widths characters per-codepoint via wcwidth (GNOME/vte#2909):
+    ZWJ sequences render as separate glyphs, VS16 emoji render narrow,
+    so grapheme-cluster width models misalign frames there. VTE exports
+    VTE_VERSION into child environments, which is the reliable marker.
+
+    Revisit when the upstream fix (wip/egmont/emoji-sequences) ships in a
+    released VTE — the workaround can then be gated on VTE_VERSION.
+    """
+    return bool(os.environ.get("VTE_VERSION"))
+
+
+def is_emoji_incapable_terminal(term: str | None = None) -> bool:
+    """Whether TERM names a terminal whose fonts have no emoji glyphs.
+
+    Covers the DEC VT family and the Linux framebuffer console. Emitting
+    emoji there renders tofu/'?' at a different cell width than
+    visual_width() predicts, misaligning every frame border after it.
+    """
+    if term is None:
+        term = os.environ.get("TERM", "")
+    base = term.lower().split("-")[0]
+    return is_vt_family_terminal(term) or base in ("linux", "console")
+
+
 def _detect_emoji_safety(is_tty: bool, color_depth: int) -> bool:
     """Detect if emoji rendering is likely safe.
 
     Uses heuristics:
     - Requires TTY output
     - Requires color support (emoji often rely on color)
+    - Terminal family must have emoji glyphs at all (not VT/Linux console)
     - UTF-8 locale (check LANG, LC_ALL, LC_CTYPE)
     - Not in CI environment (GitHub Actions, Jenkins, etc.)
 
@@ -245,6 +296,11 @@ def _detect_emoji_safety(is_tty: bool, color_depth: int) -> bool:
         True if emoji rendering is likely safe
     """
     if not is_tty or color_depth == 0:
+        return False
+
+    # Terminal families without emoji glyphs are unsafe regardless of
+    # locale — a UTF-8 Linux console still renders emoji as tofu.
+    if is_emoji_incapable_terminal():
         return False
 
     # Check for CI environments where emoji might not render well
@@ -281,5 +337,8 @@ __all__ = [
     "MODERN_TERMINALS",
     "TerminalProfile",
     "detect_terminal_capabilities",
+    "is_emoji_incapable_terminal",
     "is_modern_terminal",
+    "is_vt_family_terminal",
+    "is_vte_terminal",
 ]

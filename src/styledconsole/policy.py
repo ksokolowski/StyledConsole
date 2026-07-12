@@ -103,11 +103,29 @@ class RenderPolicy:
         emoji = True
         force_ascii_icons = False
 
+        from styledconsole.utils.terminal import (
+            is_emoji_incapable_terminal,
+            is_vt_family_terminal,
+        )
+
         # Check TERM=dumb (very limited terminal)
         term = os.environ.get("TERM", "").lower()
         if term == "dumb":
             unicode = False
             color = False
+            emoji = False
+            force_ascii_icons = True
+        elif is_vt_family_terminal(term):
+            # DEC VT hardware/emulators: no UTF-8 box drawing, no emoji
+            # glyphs, monochrome-safe. FORCE_COLOR below still overrides.
+            unicode = False
+            color = False
+            emoji = False
+            force_ascii_icons = True
+        elif is_emoji_incapable_terminal(term):
+            # Linux framebuffer console: box drawing and 16 colors work,
+            # but console fonts have no emoji glyphs — emitting them
+            # misaligns frames (tofu renders at a different cell width).
             emoji = False
             force_ascii_icons = True
 
