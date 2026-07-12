@@ -139,12 +139,27 @@ class TestRenderPolicyFromEnv:
             assert policy.unicode is True  # unicode still enabled
             assert policy.emoji is True  # emoji still enabled
 
-    def test_no_color_any_value(self) -> None:
-        """NO_COLOR with any value disables color."""
-        os.environ["NO_COLOR"] = ""  # Empty string still counts
+    def test_no_color_empty_string_keeps_color(self) -> None:
+        """Per no-color.org, NO_COLOR set to empty string does NOT disable color."""
+        os.environ["NO_COLOR"] = ""
         with patch("sys.stdout.isatty", return_value=True):
             policy = RenderPolicy.from_env()
-            assert policy.color is False
+            assert policy.color is True
+
+    def test_ci_false_is_not_ci(self) -> None:
+        """CI=false must not trigger CI conservative mode."""
+        os.environ["CI"] = "false"
+        with patch("sys.stdout.isatty", return_value=True):
+            policy = RenderPolicy.from_env()
+            assert policy.emoji is True
+            assert policy.force_ascii_icons is False
+
+    def test_force_color_npm_depth_values(self) -> None:
+        """FORCE_COLOR=2/3 (npm color-depth convention) forces color."""
+        os.environ["FORCE_COLOR"] = "2"
+        with patch("sys.stdout.isatty", return_value=False):
+            policy = RenderPolicy.from_env()
+            assert policy.color is True
 
     def test_force_color_overrides(self) -> None:
         """FORCE_COLOR=1 overrides NO_COLOR and TTY detection."""

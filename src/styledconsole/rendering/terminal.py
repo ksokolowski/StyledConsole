@@ -298,43 +298,29 @@ class TerminalRenderer(BaseRenderer):
         return None
 
     def _resolve_effect_style(self, effect: str | None, context: RenderContext) -> str | None:
-        """Get color from effect preset."""
+        """Get a representative border color from an effect.
+
+        Shared with the HTML renderer via effects.render_colors so the
+        backends can never disagree; a preset name must never reach Rich
+        as a raw color string (MissingStyle crash).
+        """
         if not effect:
             return None
 
-        # Map effect names to colors
-        effect_colors = {
-            "ocean": "cyan",
-            "fire": "red",
-            "forest": "green",
-            "sunset": "yellow",
-            "steel": "bright_black",
-            "rainbow": "magenta",
-            "neon": "bright_magenta",
-            "aurora": "bright_cyan",
-        }
-        if effect in effect_colors:
-            return effect_colors[effect]
+        from styledconsole.effects.render_colors import is_registered_effect, representative_color
+        from styledconsole.utils.color import normalize_color_for_rich
 
-        # Any registered preset renders with its first color; a preset name
-        # must never reach Rich as a color string (MissingStyle crash).
-        from styledconsole.effects import EFFECTS
+        color = representative_color(effect)
+        if color is not None:
+            return normalize_color_for_rich(color)
 
-        try:
-            spec = EFFECTS.get(effect)
-        except KeyError:
-            spec = None
-        if spec is not None:
-            # Procedural presets (rainbows) have no fixed color list; render
-            # them unstyled here — full EffectSpec fidelity is the object
-            # renderer's phase-3 work.
-            return spec.colors[0] if spec.colors else None
-
-        warnings.warn(
-            f"Unknown effect {effect!r}; rendering without effect styling",
-            UserWarning,
-            stacklevel=2,
-        )
+        if not is_registered_effect(effect):
+            warnings.warn(
+                f"Unknown effect {effect!r}; rendering without effect styling",
+                UserWarning,
+                stacklevel=2,
+            )
+        # Registered but procedural (rainbows): render unstyled here.
         return None
 
     def _apply_gradient(self, text: str, effect: str, context: RenderContext) -> RichText:

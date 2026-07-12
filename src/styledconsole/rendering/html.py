@@ -387,21 +387,14 @@ class HTMLRenderer(BaseRenderer):
         return border_styles.get(border, f"border: 1px solid {color};")
 
     def _effect_to_color(self, effect: str | None) -> str:
-        """Map effect name to CSS color."""
-        if not effect:
-            return "#ccc"
+        """Map effect name to CSS color (shared with the terminal renderer)."""
+        from styledconsole.effects.render_colors import representative_color
 
-        effect_colors = {
-            "ocean": "#00d4ff",
-            "fire": "#ff4444",
-            "forest": "#44ff44",
-            "sunset": "#ffaa00",
-            "steel": "#888888",
-            "rainbow": "#ff00ff",
-            "neon": "#ff00ff",
-            "aurora": "#00ffff",
-        }
-        return effect_colors.get(effect, "#ccc")
+        color = representative_color(effect)
+        if color is None:
+            return "#ccc"
+        # Attribute-context safety net for exotic registry values
+        return _safe_css_value(color) or "#ccc"
 
     def _get_stylesheet(self, context: RenderContext) -> str:
         """Get CSS stylesheet for document mode."""

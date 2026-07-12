@@ -111,9 +111,12 @@ class RenderPolicy:
             emoji = False
             force_ascii_icons = True
 
-        # Check for CI environments (conservative: disable emoji)
+        # Check for CI environments (conservative: disable emoji).
+        # Explicitly falsy values ("CI=false", "CI=0") do NOT count as CI —
+        # some tools export them to opt out.
+        falsy = ("", "0", "false", "no", "off")
         ci_vars = ["CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TRAVIS"]
-        is_ci = any(os.environ.get(var) for var in ci_vars)
+        is_ci = any(os.environ.get(var, "").lower() not in falsy for var in ci_vars)
         if is_ci:
             emoji = False
             force_ascii_icons = True
@@ -123,14 +126,15 @@ class RenderPolicy:
             # Not a TTY, probably piped or redirected
             color = False
 
-        # NO_COLOR standard (https://no-color.org/)
-        # Any value means disable color
-        if "NO_COLOR" in os.environ:
+        # NO_COLOR standard (https://no-color.org/): disable color when the
+        # variable is present AND not an empty string (per spec).
+        if os.environ.get("NO_COLOR", "") != "":
             color = False
 
-        # FORCE_COLOR override (highest priority for color)
+        # FORCE_COLOR override (highest priority for color). npm convention
+        # uses 1/2/3 for color depth — any non-falsy value forces color.
         force_color = os.environ.get("FORCE_COLOR", "").lower()
-        if force_color in ("1", "true", "yes"):
+        if force_color not in falsy:
             color = True
 
         return cls(

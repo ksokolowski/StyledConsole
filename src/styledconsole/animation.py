@@ -112,7 +112,7 @@ class Animation:
         """Run animation with cursor control (ANSI escape codes)."""
         delay = 1.0 / fps
         first_frame = True
-        lines_to_clear = 0
+        prev_line_count = 0
         start_time = time.time()
 
         try:
@@ -124,16 +124,18 @@ class Animation:
                     break
 
                 if not first_frame:
-                    # Move cursor up to overwrite previous frame
-                    if lines_to_clear > 0:
-                        sys.stdout.write(f"\033[{lines_to_clear}A")
+                    # Move cursor up over the PREVIOUS frame's lines
+                    if prev_line_count > 0:
+                        sys.stdout.write(f"\033[{prev_line_count}A")
                     sys.stdout.write("\r")
+                    # Erase everything below the cursor so a shorter or
+                    # narrower frame leaves no artifacts from the last one
+                    sys.stdout.write("\033[J")
 
                 sys.stdout.write(frame)
                 sys.stdout.flush()
 
-                # Calculate lines for next clear
-                lines_to_clear = frame.count("\n")
+                prev_line_count = frame.count("\n")
                 first_frame = False
 
                 time.sleep(delay)

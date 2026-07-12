@@ -309,6 +309,14 @@ class RenderingEngine:
         """Build the top border line with optional title."""
         top_bar = box_style.top * inner_width
 
+        # A title too long for the frame is truncated with an ellipsis
+        # (matching BorderStyle.render_top_border), never silently dropped.
+        if adj_title and title_width > inner_width - 2 and inner_width > 2:
+            from styledconsole.utils.text import truncate_to_width, visual_width
+
+            adj_title = truncate_to_width(adj_title, inner_width - 2)
+            title_width = visual_width(adj_title)
+
         if adj_title and title_width <= inner_width - 2:
             left_pad = (inner_width - title_width - 2) // 2
             right_pad = inner_width - title_width - 2 - left_pad
@@ -363,8 +371,9 @@ class RenderingEngine:
             full_line = (" " * padding) + padded_line + (" " * padding)
             padded_lines.append(full_line)
 
-        # 2. Apply coloring (Gradient or Solid)
-        if start_color and end_color:
+        # 2. Apply coloring (Gradient or Solid) — only when the policy
+        # allows color, like the effect and border-gradient paths.
+        if start_color and end_color and self._policy.color:
             from styledconsole.effects.engine import apply_gradient
             from styledconsole.effects.strategies import Both, LinearGradient, VerticalPosition
 

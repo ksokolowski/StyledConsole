@@ -180,9 +180,11 @@ class Console:
             # that's acceptable - it's just preview. Real terminal consoles are unaffected.
             self._patch_rich_cell_len_for_export()
 
-        # Resolve theme
+        # Resolve theme. A misspelled name raises KeyError with suggestions
+        # (same semantics as the EFFECTS registry) instead of silently
+        # falling back to the default theme.
         if isinstance(theme, str):
-            self._theme = THEMES.get(theme) or DEFAULT_THEME
+            self._theme = THEMES.get(theme)
         elif isinstance(theme, Theme):
             self._theme = theme
         else:
@@ -398,18 +400,7 @@ class Console:
             Rendered frame as a string containing ANSI escape codes.
         """
         with _render_target_scope(self._render_target):
-            # Resolve effect from new or legacy parameters
-            resolved_effect = self._resolve_effect(
-                effect=effect,
-                start_color=start_color,
-                end_color=end_color,
-                border_gradient_start=border_gradient_start,
-                border_gradient_end=border_gradient_end,
-                border_gradient_direction=border_gradient_direction,
-            )
-
-            # Resolve style using helper
-            resolved_context = self._resolve_frame_style(
+            resolved_context = self._resolve_frame_call(
                 style=None,  # render_frame doesn't support style= parameter
                 title=title,
                 border=border,
@@ -421,12 +412,12 @@ class Console:
                 content_color=content_color,
                 border_color=border_color,
                 title_color=title_color,
+                effect=effect,
                 start_color=start_color,
                 end_color=end_color,
                 border_gradient_start=border_gradient_start,
                 border_gradient_end=border_gradient_end,
                 border_gradient_direction=border_gradient_direction,
-                effect=resolved_effect,
             )
 
             return self._renderer.render_frame_to_string(content, context=resolved_context)
@@ -679,6 +670,61 @@ class Console:
             title_color=resolved_title_color,
         )
 
+    def _resolve_frame_call(
+        self,
+        *,
+        style: StyleContext | None = None,
+        title: str | None = None,
+        border: str | None = None,
+        width: int | None = None,
+        padding: int | None = None,
+        align: AlignType | None = None,
+        frame_align: AlignType | None = None,
+        margin: int | tuple[int, int, int, int] | None = None,
+        content_color: str | None = None,
+        border_color: str | None = None,
+        title_color: str | None = None,
+        effect: EffectSpec | str | None = None,
+        start_color: str | None = None,
+        end_color: str | None = None,
+        border_gradient_start: str | None = None,
+        border_gradient_end: str | None = None,
+        border_gradient_direction: str = "vertical",
+    ) -> StyleContext:
+        """Single effect+style resolution path shared by frame()/render_frame().
+
+        Any new frame parameter must be added here (and only here) so the
+        print and render paths can never diverge again.
+        """
+        resolved_effect = self._resolve_effect(
+            effect=effect,
+            start_color=start_color,
+            end_color=end_color,
+            border_gradient_start=border_gradient_start,
+            border_gradient_end=border_gradient_end,
+            border_gradient_direction=border_gradient_direction,
+        )
+
+        return self._resolve_frame_style(
+            style=style,
+            title=title,
+            border=border,
+            width=width,
+            padding=padding,
+            align=align,
+            frame_align=frame_align,
+            margin=margin,
+            content_color=content_color,
+            border_color=border_color,
+            title_color=title_color,
+            start_color=start_color,
+            end_color=end_color,
+            border_gradient_start=border_gradient_start,
+            border_gradient_end=border_gradient_end,
+            border_gradient_direction=border_gradient_direction,
+            effect=resolved_effect,
+        )
+
     def frame(
         self,
         content: str | list[str],
@@ -749,18 +795,7 @@ class Console:
             >>> console.frame("Custom", effect=EffectSpec.gradient("red", "blue"))
         """
         with _render_target_scope(self._render_target):
-            # Resolve effect from new or legacy parameters
-            resolved_effect = self._resolve_effect(
-                effect=effect,
-                start_color=start_color,
-                end_color=end_color,
-                border_gradient_start=border_gradient_start,
-                border_gradient_end=border_gradient_end,
-                border_gradient_direction=border_gradient_direction,
-            )
-
-            # Resolve style using helper
-            resolved_context = self._resolve_frame_style(
+            resolved_context = self._resolve_frame_call(
                 style=style,
                 title=title,
                 border=border,
@@ -772,12 +807,12 @@ class Console:
                 content_color=content_color,
                 border_color=border_color,
                 title_color=title_color,
+                effect=effect,
                 start_color=start_color,
                 end_color=end_color,
                 border_gradient_start=border_gradient_start,
                 border_gradient_end=border_gradient_end,
                 border_gradient_direction=border_gradient_direction,
-                effect=resolved_effect,
             )
 
             # Check if we're inside a group context
@@ -785,9 +820,30 @@ class Console:
 
             active_group = get_active_group()
             if active_group is not None:
-                # Capture using resolved values
+                # Capture using resolved values, recording which style
+                # fields the caller actually set: resolved defaults are
+                # indistinguishable from explicit choices otherwise, which
+                # broke group(inherit_style=True).
+                explicit_fields = frozenset(
+                    name
+                    for name, value in (
+                        ("title", title),
+                        ("border", border),
+                        ("width", width),
+                        ("padding", padding),
+                        ("align", align),
+                        ("frame_align", frame_align),
+                        ("margin", margin),
+                        ("content_color", content_color),
+                        ("border_color", border_color),
+                        ("title_color", title_color),
+                    )
+                    if value is not None
+                ) | (frozenset(("border", "padding", "align", "margin")) if style else frozenset())
+
                 active_group.capture_frame(
                     content,
+                    explicit_fields=explicit_fields,
                     title=resolved_context.title,
                     border=resolved_context.border_style,
                     width=resolved_context.width,
@@ -798,6 +854,7 @@ class Console:
                     content_color=resolved_context.content_color,
                     border_color=resolved_context.border_color,
                     title_color=resolved_context.title_color,
+                    effect=resolved_context.effect,
                     start_color=resolved_context.start_color,
                     end_color=resolved_context.end_color,
                     border_gradient_start=resolved_context.border_gradient_start,
@@ -1273,12 +1330,15 @@ class Console:
             if normalized_color:
                 styles.append(normalized_color)
 
-            # Use Rich console directly for dim support
+            # Use Rich console directly for dim support. Parse markup the
+            # same way the unstyled path does — previously adding any style
+            # kwarg made "[bold]Hi[/]" print literally.
             if styles:
-                from rich.text import Text as RichText
+                from styledconsole.utils.text import adjust_emoji_spacing_in_text, create_rich_text
 
                 style_str = " ".join(styles)
-                rich_text = RichText(text, style=style_str)
+                rich_text = create_rich_text(adjust_emoji_spacing_in_text(text), no_wrap=False)
+                rich_text.stylize(style_str)
                 self._rich_console.print(rich_text, end=end, highlight=False)
             else:
                 self._renderer.print_text(

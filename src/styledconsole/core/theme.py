@@ -178,24 +178,8 @@ class ThemeRegistry(Registry[Theme]):
         super().__init__("theme")
 
     def all(self) -> list[Theme]:
-        """Return the standard set of predefined themes."""
-        # Tests expect exactly 10 specific themes
-        standard_names = [
-            "dark",
-            "light",
-            "solarized",
-            "monokai",
-            "nord",
-            "dracula",
-            "rainbow",
-            "ocean",
-            "sunset",
-            "neon",
-        ]
-        # Note: super() in list comprehension requires Python 3.12+
-        # Use explicit reference for 3.10/3.11 compatibility
-        parent_get = super().get
-        return [parent_get(name) for name in standard_names if name in self]
+        """Return every registered theme (built-in and user-registered)."""
+        return list(self.values())
 
     def solid_themes(self) -> list[Theme]:
         """Return only themes without gradients."""
@@ -205,15 +189,8 @@ class ThemeRegistry(Registry[Theme]):
         """Return only themes with gradients."""
         return [t for t in self.all() if t.has_gradients()]
 
-    def get(self, name: str) -> Theme | None:  # type: ignore[override]
-        """Get a theme by name (case-insensitive)."""
-        try:
-            return super().get(name)
-        except KeyError:
-            return None
-
-    def get_theme(self, name: str) -> Theme | None:
-        """Alias for get()."""
+    def get_theme(self, name: str) -> Theme:
+        """Alias for get(). Raises KeyError with suggestions for typos."""
         return self.get(name)
 
 

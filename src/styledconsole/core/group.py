@@ -29,10 +29,16 @@ _active_groups: ContextVar[list[FrameGroupContext]] = ContextVar("_active_groups
 
 @dataclass
 class CapturedFrame:
-    """A captured frame call with all its arguments."""
+    """A captured frame call with all its arguments.
+
+    ``explicit`` records which style fields the caller passed explicitly;
+    the rest of ``kwargs`` hold resolved defaults, which inherit_style is
+    allowed to override.
+    """
 
     content: str | list[str]
     kwargs: dict[str, Any]
+    explicit: frozenset[str] = frozenset()
     rendered: str | None = None  # Cached rendered output
 
 
@@ -119,15 +125,22 @@ class FrameGroupContext:
     def capture_frame(
         self,
         content: str | list[str],
+        explicit_fields: frozenset[str] | None = None,
         **kwargs: Any,
     ) -> None:
         """Capture a frame call for later rendering.
 
         Args:
             content: The frame content.
+            explicit_fields: Names of style fields the caller set explicitly
+                (as opposed to resolved defaults). Defaults to treating every
+                provided kwarg as explicit, preserving old direct-call behavior.
             **kwargs: All frame() keyword arguments.
         """
-        self._captured_frames.append(CapturedFrame(content=content, kwargs=kwargs))
+        explicit = explicit_fields if explicit_fields is not None else frozenset(kwargs)
+        self._captured_frames.append(
+            CapturedFrame(content=content, kwargs=kwargs, explicit=explicit)
+        )
 
     def _render_group(self) -> None:
         """Render all captured frames as a group."""
@@ -137,10 +150,12 @@ class FrameGroupContext:
                 self._output_to_parent_or_print("")
             return
 
-        # Apply style inheritance if enabled
+        # Apply style inheritance if enabled: a field counts as inheritable
+        # when the caller did not set it explicitly (resolved defaults in
+        # frame.kwargs don't block inheritance).
         if self.inherit_style:
             for frame in self._captured_frames:
-                if "border" not in frame.kwargs:
+                if "border" not in frame.explicit:
                     frame.kwargs["border"] = self.border
 
         # Align widths if requested

@@ -148,11 +148,11 @@ class TestThemesCollection:
         assert THEMES.DRACULA.name == "dracula"
 
     def test_all_themes(self):
-        """Test THEMES.all() returns all themes."""
+        """Test THEMES.all() reflects the actual registry contents."""
         all_themes = THEMES.all()
-        assert len(all_themes) == 10  # 6 solid + 4 gradient themes
         names = {t.name for t in all_themes}
-        expected = {
+        # The classic ten are always present...
+        expected_core = {
             "dark",
             "light",
             "solarized",
@@ -164,21 +164,23 @@ class TestThemesCollection:
             "sunset",
             "neon",
         }
-        assert names == expected
+        assert expected_core <= names
+        # ...and all() must never hide other registered themes again
+        assert len(all_themes) == len(list(THEMES.keys()))
 
     def test_solid_themes(self):
         """Test THEMES.solid_themes() returns only non-gradient themes."""
         solid = THEMES.solid_themes()
-        assert len(solid) == 6
+        assert {"dark", "light", "solarized", "monokai", "nord", "dracula"} <= {
+            t.name for t in solid
+        }
         for theme in solid:
             assert not theme.has_gradients()
 
     def test_gradient_themes(self):
         """Test THEMES.gradient_themes() returns only gradient themes."""
         gradient = THEMES.gradient_themes()
-        assert len(gradient) == 4
-        names = {t.name for t in gradient}
-        assert names == {"rainbow", "ocean", "sunset", "neon"}
+        assert {"rainbow", "ocean", "sunset", "neon"} <= {t.name for t in gradient}
         for theme in gradient:
             assert theme.has_gradients()
 
@@ -187,7 +189,8 @@ class TestThemesCollection:
         assert THEMES.get("dark") == THEMES.DARK
         assert THEMES.get("DARK") == THEMES.DARK  # Case insensitive
         assert THEMES.get("monokai") == THEMES.MONOKAI
-        assert THEMES.get("nonexistent") is None
+        with pytest.raises(KeyError):
+            THEMES.get("nonexistent")
 
 
 class TestConsoleTheme:
@@ -209,9 +212,9 @@ class TestConsoleTheme:
         assert console.theme == THEMES.MONOKAI
 
     def test_console_with_invalid_theme_string(self):
-        """Test Console with invalid theme name falls back to default."""
-        console = Console(theme="nonexistent")
-        assert console.theme == DEFAULT_THEME
+        """Test Console with invalid theme name raises with suggestions."""
+        with pytest.raises(KeyError):
+            Console(theme="nonexistent")
 
     def test_console_with_custom_theme(self):
         """Test Console with custom Theme instance."""
