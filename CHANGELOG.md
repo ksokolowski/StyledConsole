@@ -5,7 +5,7 @@ All notable changes to StyledConsole will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.11.1
+## [0.11.1] - 2026-07-12
 
 ### Fixed
 
@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **StyledTable title/caption obey policy.emoji** like cells do (raw
   emoji from f-string titles previously leaked through when the policy
   disabled emoji)
+- Examples repo: VTE alignment validator runs all examples with
+  stdin=DEVNULL (stdin-reading examples hung it from interactive
+  terminals) and validates every bordered block of their real output
 
 ### CI
 
