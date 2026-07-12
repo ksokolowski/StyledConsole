@@ -24,7 +24,6 @@ from styledconsole.effects import EFFECTS
 from styledconsole.model import Frame, Text
 from styledconsole.rendering import HTMLRenderer, TerminalRenderer
 
-XFAIL_P1 = pytest.mark.xfail(strict=True, reason="known bug, fixed in remediation phase 1")
 XFAIL_P2 = pytest.mark.xfail(strict=True, reason="known bug, fixed in remediation phase 2")
 
 # The only effect names the object-pipeline terminal renderer resolves today
@@ -89,10 +88,7 @@ def clean_width_cache():
 # ---------------------------------------------------------------- effects
 
 
-@pytest.mark.parametrize(
-    "name",
-    [pytest.param(n, marks=() if n in _TERMINAL_SAFE_EFFECTS else XFAIL_P1) for n in _ALL_EFFECTS],
-)
+@pytest.mark.parametrize("name", _ALL_EFFECTS)
 def test_effect_object_pipeline_terminal(name):
     _render_terminal(_sample_frame(effect=name))
 
@@ -111,10 +107,7 @@ def test_effect_console_facade(name, capsys):
 # ---------------------------------------------------------------- borders
 
 
-@pytest.mark.parametrize(
-    "border",
-    [pytest.param(b, marks=XFAIL_P1 if b == "none" else ()) for b in _ALL_BORDERS],
-)
+@pytest.mark.parametrize("border", _ALL_BORDERS)
 def test_border_object_pipeline_terminal(border):
     _render_terminal(_sample_frame(border=border))
 
@@ -136,8 +129,7 @@ def _template_params():
             for v in template.get_variables()
             if v.required
         }
-        marks = XFAIL_P1 if name == "card" else ()
-        yield pytest.param(name, kwargs, marks=marks, id=name)
+        yield pytest.param(name, kwargs, id=name)
 
 
 @pytest.mark.parametrize("name,kwargs", _template_params())
@@ -158,12 +150,10 @@ def test_theme_renders(name, capsys):
 # ---------------------------------------------------------------- declarative corpus
 
 
-@XFAIL_P1
 def test_declarative_inferred_banner():
     create({"text": "HI", "font": "slant"})
 
 
-@XFAIL_P1
 def test_declarative_typed_nested_children():
     create({"type": "frame", "content": {"type": "vertical", "children": ["a", "b"]}})
 

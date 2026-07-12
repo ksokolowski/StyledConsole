@@ -497,7 +497,7 @@ def _substitute_string(text: str, variables: dict[str, Any]) -> Any:
         if name in variables:
             return variables[name]
         elif default is not None:
-            return default
+            return _coerce_default(default)
         else:
             raise ValueError(f"Missing required variable: ${{{name}}}")
 
@@ -512,6 +512,22 @@ def _substitute_string(text: str, variables: dict[str, Any]) -> Any:
             raise ValueError(f"Missing required variable: ${{{name}}}")
 
     return _VAR_PATTERN.sub(replace, text)
+
+
+def _coerce_default(default: str) -> Any:
+    """Type a whole-value placeholder default.
+
+    Defaults inside ``${var:default}`` are textual, but when the placeholder
+    is a value on its own the consumer may need a number or bool —
+    ``Frame(padding="1")`` crashes integer math downstream. JSON covers
+    ints, floats, bools and null; anything else stays a plain string.
+    """
+    import json
+
+    try:
+        return json.loads(default)
+    except (json.JSONDecodeError, ValueError):
+        return default
 
 
 def _extract_variables(data: Any) -> list[TemplateVariable]:

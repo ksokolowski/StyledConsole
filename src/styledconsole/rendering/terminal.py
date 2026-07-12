@@ -14,8 +14,10 @@ Example:
 
 from __future__ import annotations
 
+import warnings
 from typing import IO, TYPE_CHECKING, Any
 
+from rich.box import Box
 from rich.console import Console as RichConsole
 from rich.panel import Panel
 from rich.rule import Rule as RichRule
@@ -25,6 +27,10 @@ from rich.text import Text as RichText
 
 from styledconsole.rendering.base import BaseRenderer
 from styledconsole.utils.text import adjust_emoji_spacing_in_text, create_rich_text
+
+# Borderless frames: Rich Panel requires a Box, so "none" draws this
+# all-blank one (8 rows x 4 chars, per rich.box format).
+_BLANK_BOX = Box("    \n" * 8)
 
 if TYPE_CHECKING:
     from styledconsole.model import (
@@ -141,8 +147,12 @@ class TerminalRenderer(BaseRenderer):
         # Get border style based on effect
         border_style = self._resolve_border_style(obj, context)
 
-        # Get box type
+        # Get box type. Rich Panel requires a Box instance (unlike Table,
+        # which accepts None), so "none" renders through an all-blank box —
+        # invisible border, same geometry as a bordered frame.
         box = self._get_box(obj.border)
+        if box is None:
+            box = _BLANK_BOX
 
         # Build panel kwargs
         panel_kwargs: dict[str, Any] = {
@@ -303,7 +313,26 @@ class TerminalRenderer(BaseRenderer):
             "neon": "bright_magenta",
             "aurora": "bright_cyan",
         }
-        return effect_colors.get(effect, effect)
+        if effect in effect_colors:
+            return effect_colors[effect]
+
+        # Any registered preset renders with its first color; a preset name
+        # must never reach Rich as a color string (MissingStyle crash).
+        from styledconsole.effects import EFFECTS
+
+        try:
+            spec = EFFECTS.get(effect)
+        except KeyError:
+            spec = None
+        if spec is not None and spec.colors:
+            return spec.colors[0]
+
+        warnings.warn(
+            f"Unknown effect {effect!r}; rendering without effect styling",
+            UserWarning,
+            stacklevel=2,
+        )
+        return None
 
     def _apply_gradient(self, text: str, effect: str, context: RenderContext) -> RichText:
         """Apply gradient effect to text."""

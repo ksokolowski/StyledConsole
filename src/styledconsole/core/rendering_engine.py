@@ -1021,8 +1021,11 @@ class RenderingEngine:
         else:
             num_columns = columns
 
-        # For horizontal layout, put all items in one row
+        # For horizontal layout, put all items in one row. Guard the empty
+        # case: num_columns=0 would make the row-chunking range() step zero.
         if layout == "horizontal":
+            if not items:
+                return ""
             num_columns = len(items)
 
         # Render all item frames

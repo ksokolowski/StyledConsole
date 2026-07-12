@@ -108,10 +108,12 @@ def _normalize_typed_dict(data: dict[str, Any]) -> dict[str, Any]:
     result = dict(data)
     type_name = data["type"]
 
-    # Normalize content recursively for types that have it
+    # Normalize content recursively for types that have it. Typed nested
+    # dicts must be normalized too, otherwise shorthand inside them (string
+    # children etc.) reaches create_object raw.
     if "content" in result and type_name in ("frame",):
         content = result["content"]
-        if not isinstance(content, dict) or "type" not in content:
+        if isinstance(content, (str, list, dict)):
             result["content"] = normalize(content)
 
     # Normalize children recursively
@@ -228,13 +230,19 @@ def _normalize_inferred_frame(data: dict[str, Any]) -> dict[str, Any]:
 
 def _normalize_inferred_banner(data: dict[str, Any]) -> dict[str, Any]:
     """Normalize dict with banner-like keys to Banner."""
-    return {
+    result: dict[str, Any] = {
         "type": "banner",
         "text": data.get("text", ""),
         "font": data.get("font", "standard"),
-        "effect": data.get("effect"),
-        "style": data.get("style"),
     }
+
+    # Copy optional keys only when actually provided — an explicit None
+    # "style" key would make create_object call Style.from_dict(None).
+    for key in ("effect", "style"):
+        if data.get(key) is not None:
+            result[key] = data[key]
+
+    return result
 
 
 def _normalize_inferred_table(data: dict[str, Any]) -> dict[str, Any]:

@@ -22,9 +22,27 @@ Example:
 from __future__ import annotations
 
 import html
+import re
 from typing import IO, TYPE_CHECKING, Any, Literal
 
 from styledconsole.rendering.base import BaseRenderer
+
+# Attribute-context sanitizers. Element content goes through html.escape,
+# but style="..."/class="..." interpolation needs allowlisting: a color like
+# 'red" onmouseover="..."' or an effect name '"><script>' must never reach
+# an attribute verbatim.
+_CSS_VALUE_SAFE = re.compile(r"[A-Za-z0-9#(),.%\s-]+")
+_CLASS_TOKEN_UNSAFE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _safe_css_value(value: str) -> str | None:
+    """Return *value* if it is a safe CSS declaration value, else None."""
+    return value if _CSS_VALUE_SAFE.fullmatch(value) else None
+
+
+def _safe_class_token(value: str) -> str:
+    """Reduce *value* to characters valid in a CSS class token."""
+    return _CLASS_TOKEN_UNSAFE.sub("", value)
 
 if TYPE_CHECKING:
     from styledconsole.model import (
@@ -192,9 +210,9 @@ class HTMLRenderer(BaseRenderer):
     <div>{content}</div>
 </div>"""
         else:
-            classes = ["styled-frame", f"border-{obj.border}"]
+            classes = ["styled-frame", f"border-{_safe_class_token(obj.border)}"]
             if obj.effect:
-                classes.append(f"effect-{obj.effect}")
+                classes.append(f"effect-{_safe_class_token(obj.effect)}")
 
             title_html = ""
             if obj.title:
@@ -220,7 +238,7 @@ class HTMLRenderer(BaseRenderer):
         else:
             classes = ["styled-banner"]
             if obj.effect:
-                classes.append(f"effect-{obj.effect}")
+                classes.append(f"effect-{_safe_class_token(obj.effect)}")
             return f'<pre class="{" ".join(classes)}">{ascii_art}</pre>'
 
     def _render_table(self, obj: Table, context: RenderContext) -> str:
@@ -259,7 +277,7 @@ class HTMLRenderer(BaseRenderer):
         else:
             classes = ["styled-table"]
             if obj.effect:
-                classes.append(f"effect-{obj.effect}")
+                classes.append(f"effect-{_safe_class_token(obj.effect)}")
 
             headers = "".join(f"<th>{html.escape(col.header)}</th>" for col in obj.columns)
 
@@ -299,7 +317,7 @@ class HTMLRenderer(BaseRenderer):
         if self._style_mode == "inline":
             return f'<div style="{style}">{children_str}</div>'
         else:
-            cls = f"styled-layout layout-{obj.direction}"
+            cls = f"styled-layout layout-{_safe_class_token(obj.direction)}"
             return f'<div class="{cls}">{children_str}</div>'
 
     def _render_group(self, obj: Group, context: RenderContext) -> str:
@@ -336,10 +354,10 @@ class HTMLRenderer(BaseRenderer):
     def _style_to_css(self, style: Style) -> str:
         """Convert model Style to CSS string."""
         parts = []
-        if style.color:
-            parts.append(f"color: {style.color}")
-        if style.background:
-            parts.append(f"background-color: {style.background}")
+        if style.color and (color := _safe_css_value(style.color)):
+            parts.append(f"color: {color}")
+        if style.background and (background := _safe_css_value(style.background)):
+            parts.append(f"background-color: {background}")
         if style.bold:
             parts.append("font-weight: bold")
         if style.italic:
