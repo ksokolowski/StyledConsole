@@ -314,6 +314,18 @@ class Console:
         # Store debug flag for backward compatibility
         self._debug = debug
 
+        # Object-pipeline renderer, created lazily and reused across
+        # render_object calls (renderers are stateless per call).
+        self.__object_renderer = None
+
+    @property
+    def _object_renderer(self):
+        if self.__object_renderer is None:
+            from styledconsole.rendering import TerminalRenderer
+
+            self.__object_renderer = TerminalRenderer()
+        return self.__object_renderer
+
     @property
     def theme(self) -> Theme:
         """Get the current theme.
@@ -1129,9 +1141,8 @@ class Console:
             output: String containing ANSI escape codes.
             align: Alignment for the output ("left", "center", "right").
         """
-        from styledconsole.utils.text import create_rich_text
 
-        self._renderer._print_aligned(create_rich_text(output), align)
+        self._renderer._print_ansi_aligned(output, align)
 
     def banner(
         self,
@@ -1841,15 +1852,14 @@ class Console:
             >>> console.render_object(frame)
         """
         with _render_target_scope(self._render_target):
-            from styledconsole.rendering import RenderContext, TerminalRenderer
+            from styledconsole.rendering import RenderContext
 
-            renderer = TerminalRenderer()
             ctx = context or RenderContext(
                 color=self._policy.color,
                 emoji=self._policy.emoji,
                 width=self._rich_console.width,
             )
-            renderer.render(obj, target=self._rich_console.file, context=ctx)
+            self._object_renderer.render(obj, target=self._rich_console.file, context=ctx)
 
     # =========================================================================
     # Declarative Methods (Phase 5 - v0.10.0 API)

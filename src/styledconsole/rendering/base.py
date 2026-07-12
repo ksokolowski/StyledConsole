@@ -98,6 +98,38 @@ class BaseRenderer:
 
         return RenderContext.auto_detect()
 
+    # type -> renderer method name, built lazily once per process (model
+    # imports at module load would be circular). Exact-type mapping keeps
+    # the fast path a dict hit; subclasses of model types fall back to the
+    # isinstance scan below.
+    _DISPATCH_TABLE: dict[type, str] | None = None
+
+    @classmethod
+    def _dispatch_table(cls) -> dict[type, str]:
+        if BaseRenderer._DISPATCH_TABLE is None:
+            from styledconsole.model import (
+                Banner,
+                Frame,
+                Group,
+                Layout,
+                Rule,
+                Spacer,
+                Table,
+                Text,
+            )
+
+            BaseRenderer._DISPATCH_TABLE = {
+                Text: "_render_text",
+                Frame: "_render_frame",
+                Banner: "_render_banner",
+                Table: "_render_table",
+                Layout: "_render_layout",
+                Group: "_render_group",
+                Spacer: "_render_spacer",
+                Rule: "_render_rule",
+            }
+        return BaseRenderer._DISPATCH_TABLE
+
     def _dispatch(self, obj: ConsoleObject, context: RenderContext) -> Any:
         """Dispatch to type-specific render method.
 
@@ -111,35 +143,19 @@ class BaseRenderer:
         Raises:
             TypeError: If object type is not supported.
         """
-        from styledconsole.model import (
-            Banner,
-            Frame,
-            Group,
-            Layout,
-            Rule,
-            Spacer,
-            Table,
-            Text,
-        )
+        table = self._dispatch_table()
 
-        if isinstance(obj, Text):
-            return self._render_text(obj, context)
-        elif isinstance(obj, Frame):
-            return self._render_frame(obj, context)
-        elif isinstance(obj, Banner):
-            return self._render_banner(obj, context)
-        elif isinstance(obj, Table):
-            return self._render_table(obj, context)
-        elif isinstance(obj, Layout):
-            return self._render_layout(obj, context)
-        elif isinstance(obj, Group):
-            return self._render_group(obj, context)
-        elif isinstance(obj, Spacer):
-            return self._render_spacer(obj, context)
-        elif isinstance(obj, Rule):
-            return self._render_rule(obj, context)
-        else:
-            raise TypeError(f"Unsupported object type: {type(obj).__name__}")
+        method_name = table.get(type(obj))
+        if method_name is None:
+            # Subclasses of model types dispatch to their base type
+            for model_type, name in table.items():
+                if isinstance(obj, model_type):
+                    method_name = name
+                    break
+            else:
+                raise TypeError(f"Unsupported object type: {type(obj).__name__}")
+
+        return getattr(self, method_name)(obj, context)
 
     # Subclasses must implement these methods
     def _render_text(self, obj: Any, context: RenderContext) -> Any:

@@ -880,24 +880,15 @@ def get_safe_emojis(category: str | None = None, terminal_safe_only: bool = Fals
     return result
 
 
-def get_emoji_spacing_adjustment(emoji_char: str) -> int:
-    """Get the number of extra spaces needed after an emoji for proper alignment.
-
-    Args:
-        emoji_char: Single emoji or emoji+modifiers sequence
-
-    Returns:
-        Number of extra spaces to add after emoji (0, 1, or 2)
-    """
-    # Simply use visual_width logic vs expected width (2)
-    # Plus explicit VS16 check
-
+@lru_cache(maxsize=512)
+def _spacing_adjustment_cached(emoji_char: str, mode: str) -> int:
+    """Spacing adjustment for one emoji under a resolved width mode."""
     if not emoji.is_emoji(emoji_char):
         raise ValueError(f"Invalid emoji: {emoji_char!r}")
 
     # In modern terminals (Kitty, etc.), VS16 emojis render correctly at width 2
     # No adjustment needed
-    if _is_modern_terminal_mode():
+    if mode in ("modern", "kitty"):
         return 0
 
     # VS16 emojis need adjustment in standard terminals: they render as width 1
@@ -913,6 +904,18 @@ def get_emoji_spacing_adjustment(emoji_char: str) -> int:
         return min(adjustment, 2)
 
     return 0
+
+
+def get_emoji_spacing_adjustment(emoji_char: str) -> int:
+    """Get the number of extra spaces needed after an emoji for proper alignment.
+
+    Args:
+        emoji_char: Single emoji or emoji+modifiers sequence
+
+    Returns:
+        Number of extra spaces to add after emoji (0, 1, or 2)
+    """
+    return _spacing_adjustment_cached(emoji_char, _current_width_mode())
 
 
 def format_emoji_with_spacing(emoji: str, text: str = "", sep: str = " ") -> str:
@@ -957,6 +960,13 @@ def default_gluing_emojis() -> set[str]:
     return _collect_vs16_emojis() if _assume_vs16_enabled() else set()
 
 
+@lru_cache(maxsize=128)
+def _emoji_adjust_pattern(emojis: frozenset[str], separator: str) -> re.Pattern[str]:
+    """Compiled adjustment pattern per unique emoji set (was rebuilt per line)."""
+    alt = "|".join(re.escape(e) for e in sorted(emojis, key=len, reverse=True))
+    return re.compile(rf"(?P<emo>{alt}){re.escape(separator)}(?=\S)")
+
+
 def adjust_emoji_spacing_in_text(
     text: str,
     separator: str = " ",
@@ -971,6 +981,11 @@ def adjust_emoji_spacing_in_text(
     returns text unchanged since emoji widths are consistent in export mode.
     """
     if not text or separator == "":
+        return text
+
+    # Emojis are never ASCII; the common all-ASCII content line skips the
+    # (comparatively expensive) emoji_list scan entirely.
+    if text.isascii():
         return text
 
     # Skip emoji spacing adjustment in export mode - widths are consistent there
@@ -1012,12 +1027,9 @@ def adjust_emoji_spacing_in_text(
     if not to_adjust:
         return text
 
-    import re as _re
+    pattern = _emoji_adjust_pattern(frozenset(to_adjust), separator)
 
-    alt = "|".join(_re.escape(e) for e in sorted(to_adjust, key=len, reverse=True))
-    pattern = _re.compile(rf"(?P<emo>{alt}){_re.escape(separator)}(?=\S)")
-
-    def _repl(m: "_re.Match[str]") -> str:
+    def _repl(m: re.Match[str]) -> str:
         emo = m.group("emo")
         # We know adjustment > 0
         try:

@@ -517,6 +517,22 @@ def _get_string_render_console() -> Console:
     )
 
 
+@lru_cache(maxsize=256)
+def _ansi_wrap_codes(color: str) -> tuple[str, str]:
+    """ANSI prefix/suffix produced by Rich for *color*, computed once."""
+    from rich.text import Text
+
+    from styledconsole.utils.color import _get_string_render_console
+
+    console = _get_string_render_console()
+    sentinel = Text("\x00")
+    sentinel.stylize(normalize_color_for_rich(color) or color)
+    with console.capture() as capture:
+        console.print(sentinel, end="")
+    prefix, _, suffix = capture.get().partition("\x00")
+    return prefix, suffix
+
+
 def colorize_text(
     text: str,
     color: str,
@@ -541,6 +557,17 @@ def colorize_text(
     # Check policy - skip colorization if color is disabled
     if policy is not None and not policy.color:
         return text
+
+    # Fast path: plain text needs only the cached ANSI prefix/suffix for
+    # this color. The full Rich parse+capture below runs once per color
+    # instead of once per line (frames colorize every content line and
+    # border segment).
+    if not text:
+        return text
+
+    if "\x1b" not in text:
+        prefix, suffix = _ansi_wrap_codes(color)
+        return f"{prefix}{text}{suffix}"
 
     # Optimizing: Use a shared/cached console for rendering to string
     # We do this lazily to avoid import overhead if possible, or global caching
