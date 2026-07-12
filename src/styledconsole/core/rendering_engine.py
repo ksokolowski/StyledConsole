@@ -373,7 +373,7 @@ class RenderingEngine:
 
         # 2. Apply coloring (Gradient or Solid) — only when the policy
         # allows color, like the effect and border-gradient paths.
-        if start_color and end_color and self._policy.color:
+        if start_color and end_color and (self._policy is None or self._policy.color):
             from styledconsole.effects.engine import apply_gradient
             from styledconsole.effects.strategies import Both, LinearGradient, VerticalPosition
 
@@ -946,6 +946,60 @@ class RenderingEngine:
         )
         return self.render_frame_to_string(combined_content, context=outer_ctx)
 
+    def _render_group_item_lines(
+        self,
+        item: FrameGroupItem,
+        *,
+        default_border: str,
+        item_width: int,
+    ) -> list[str]:
+        """Render one frame-group item to lines (trailing blank line trimmed)."""
+        inner_ctx = StyleContext(
+            title=item.get("title"),
+            border_style=item.get("border", default_border),
+            border_color=item.get("border_color"),
+            title_color=item.get("title_color"),
+            content_color=item.get("content_color"),
+            width=item_width,
+        )
+        inner_frame = self.render_frame_to_string(item.get("content", ""), context=inner_ctx)
+
+        lines = inner_frame.split("\n")
+        if lines and lines[-1].strip() == "":
+            lines = lines[:-1]
+        return lines
+
+    def _combine_frame_row(
+        self,
+        row_frames: list[list[str]],
+        *,
+        item_width: int,
+        gap: int,
+    ) -> str:
+        """Combine one row of rendered frames side by side."""
+        from styledconsole.utils.text import visual_width
+
+        max_lines = max(len(f) for f in row_frames) if row_frames else 0
+        for frame_lines in row_frames:
+            while len(frame_lines) < max_lines:
+                frame_lines.append("")
+
+        row_lines: list[str] = []
+        for line_idx in range(max_lines):
+            line_parts: list[str] = []
+            for frame_lines in row_frames:
+                line = frame_lines[line_idx]
+                if line:
+                    padding_needed = item_width - visual_width(line)
+                    if padding_needed > 0:
+                        line += " " * padding_needed
+                else:
+                    line = " " * item_width
+                line_parts.append(line)
+            row_lines.append((" " * gap).join(line_parts))
+
+        return "\n".join(row_lines)
+
     def _render_horizontal_frame_group(
         self,
         items: list[FrameGroupItem],
@@ -973,7 +1027,6 @@ class RenderingEngine:
         For horizontal layout: all items in one row.
         For grid layout: items arranged in rows based on columns setting.
         """
-        from styledconsole.utils.text import visual_width
 
         # Default item width
         effective_item_width = item_width if item_width is not None else 35
@@ -995,64 +1048,24 @@ class RenderingEngine:
             num_columns = len(items)
 
         # Render all item frames
-        rendered_frames: list[list[str]] = []
-        for item in items:
-            content = item.get("content", "")
-            item_title = item.get("title")
-            item_border = item.get("border", border if inherit_style else "rounded")
-            item_border_color = item.get("border_color")
-            item_content_color = item.get("content_color")
-            item_title_color = item.get("title_color")
-
-            inner_ctx = StyleContext(
-                title=item_title,
-                border_style=item_border,
-                border_color=item_border_color,
-                title_color=item_title_color,
-                content_color=item_content_color,
-                width=effective_item_width,
+        rendered_frames = [
+            self._render_group_item_lines(
+                item,
+                default_border=border if inherit_style else "rounded",
+                item_width=effective_item_width,
             )
-            inner_frame = self.render_frame_to_string(content, context=inner_ctx)
-
-            # Split and clean trailing empty lines
-            lines = inner_frame.split("\n")
-            if lines and lines[-1].strip() == "":
-                lines = lines[:-1]
-            rendered_frames.append(lines)
+            for item in items
+        ]
 
         # Build rows of frames
-        all_row_outputs: list[str] = []
-
-        for row_start in range(0, len(rendered_frames), num_columns):
-            row_frames = rendered_frames[row_start : row_start + num_columns]
-
-            # Get max lines in this row
-            max_lines = max(len(f) for f in row_frames) if row_frames else 0
-
-            # Pad all frames to have the same number of lines
-            for frame_lines in row_frames:
-                while len(frame_lines) < max_lines:
-                    frame_lines.append("")
-
-            # Combine frames line by line
-            row_lines: list[str] = []
-            for line_idx in range(max_lines):
-                line_parts: list[str] = []
-                for frame_lines in row_frames:
-                    line = frame_lines[line_idx]
-                    if line:
-                        # Calculate visual width and pad
-                        vwidth = visual_width(line)
-                        if vwidth < effective_item_width:
-                            line += " " * (effective_item_width - vwidth)
-                    else:
-                        line = " " * effective_item_width
-                    line_parts.append(line)
-
-                # Join with gap
-                row_lines.append((" " * gap).join(line_parts))
-
-            all_row_outputs.append("\n".join(row_lines))
+        all_row_outputs = [
+            self._combine_frame_row(
+                rendered_frames[row_start : row_start + num_columns],
+                item_width=effective_item_width,
+                gap=gap,
+            )
+            for row_start in range(0, len(rendered_frames), num_columns)
+        ]
 
         # Join rows with vertical gap
         combined_content = ("\n" + "\n" * gap).join(all_row_outputs)

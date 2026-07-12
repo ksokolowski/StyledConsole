@@ -43,7 +43,7 @@ from styledconsole.rendering.context import RenderContext
 from styledconsole.rendering.html import HTMLRenderer
 from styledconsole.rendering.terminal import TerminalRenderer
 
-Renderer = ObjectRenderer  # Deprecated alias — use ObjectRenderer. Will be removed in v0.11.0.
+Renderer = ObjectRenderer  # Deprecated alias — use ObjectRenderer. Will be removed in v0.12.0.
 
 __all__ = [
     "BaseRenderer",

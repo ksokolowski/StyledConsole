@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from styledconsole.core.group import FrameGroupContext
     from styledconsole.export import ImageTheme
     from styledconsole.model import ConsoleObject
-    from styledconsole.rendering import RenderContext
+    from styledconsole.rendering import RenderContext, TerminalRenderer
 
 
 # Rich modules that cache cell_len at import time and need patching
@@ -97,9 +97,9 @@ def _apply_cell_len_patch() -> None:
         if module_name in _sys.modules:
             module = _sys.modules[module_name]
             if hasattr(module, "cell_len"):
-                module.cell_len = _export_cell_len
+                module.cell_len = _export_cell_len  # type: ignore[attr-defined]
             if hasattr(module, "cached_cell_len"):
-                module.cached_cell_len = _export_cell_len
+                module.cached_cell_len = _export_cell_len  # type: ignore[attr-defined]
 
 
 def _remove_cell_len_patch() -> None:
@@ -117,9 +117,9 @@ def _remove_cell_len_patch() -> None:
         if module_name in _sys.modules:
             module = _sys.modules[module_name]
             if hasattr(module, "cell_len"):
-                module.cell_len = _original_cell_len
+                module.cell_len = _original_cell_len  # type: ignore[attr-defined]
             if hasattr(module, "cached_cell_len"):
-                module.cached_cell_len = _original_cached_cell_len
+                module.cached_cell_len = _original_cached_cell_len  # type: ignore[attr-defined]
 
     if hasattr(rich_cells.cached_cell_len, "cache_clear"):
         rich_cells.cached_cell_len.cache_clear()
@@ -316,7 +316,7 @@ class Console:
 
         # Object-pipeline renderer, created lazily and reused across
         # render_object calls (renderers are stateless per call).
-        self.__object_renderer = None
+        self.__object_renderer: TerminalRenderer | None = None
 
     @property
     def _object_renderer(self):

@@ -368,7 +368,7 @@ class FontLoader:
         # height only) — the old metric clipped descenders and let lines
         # overlap at line_height=1.0.
         try:
-            ascent, descent = self.font.getmetrics()
+            ascent, descent = self.font.getmetrics()  # type: ignore[union-attr]
             char_height = ascent + descent
         except AttributeError:
             bbox = draw.textbbox((0, 0), FONT_MEASURE_CHAR, font=self.font)
