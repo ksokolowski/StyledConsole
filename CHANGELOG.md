@@ -5,6 +5,108 @@ All notable changes to StyledConsole will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-07-12
+
+### 🔍 Code Review Remediation
+
+Comprehensive fix release addressing a seven-domain code review: 12 verified
+high-severity defects plus dozens of medium/low findings across the
+declarative layer, width measurement, effects, export, and Examples.
+
+### Fixed — crashes
+
+- **Declarative layer**: inferred-banner shorthand (`{"text": ..., "font": ...}`)
+  no longer crashes `create()`; typed nested content dicts are normalized
+  recursively (string children work at any depth); whole-value template
+  placeholder defaults are JSON-typed, fixing the built-in `card` template
+  which crashed with its default padding
+- **Object renderers**: `Frame(border="none")` renders through a blank box
+  instead of crashing Rich Panel; all 47 registered effect presets render in
+  the terminal object pipeline (only 8 hardcoded names worked; the rest
+  crashed with `MissingStyle`); unknown effects/borders warn instead of
+  crashing or silently coercing
+- `frame_group([], layout="horizontal")` returns empty output instead of a
+  `range()` ValueError
+- Modern-terminal mode: frames with VS16 emoji content at explicit width no
+  longer crash (`truncate_to_width` overshooting its target)
+
+### Fixed — correctness
+
+- **Width measurement**: country flags (regional-indicator pairs) measure 2
+  cells instead of 4; truncation is grapheme-accurate and never slices ZWJ
+  sequences; wrapping uses visual width for non-ASCII content; indented
+  wrapping no longer double-counts the indent; OSC hyperlink payloads no
+  longer count as visible text; Terminal.app is no longer treated as a
+  modern-emoji terminal; width caches are keyed on the resolved terminal
+  mode (no stale widths after env changes)
+- **Effects & groups**: `effect=` works inside `console.group()` (was
+  silently dropped); `group(inherit_style=True)` actually inherits; explicit
+  values still win; both renderers share one representative-color source
+- **HTML export security**: `style=""`/`class=""` attribute values are
+  allowlisted — `Style(color='red" onmouseover=...')` and effect/border
+  names can no longer break out of attributes (content was already escaped)
+- **Image export**: NotoColorEmoji is resolved from env override, user
+  cache, package dir, or the system font — missing fonts warn loudly
+  instead of silently rendering every emoji as a placeholder box; new
+  `styledconsole download-emoji-font` command; fc-list parsing works
+  (was dead code); italic no longer loads BoldOblique faces; fallback
+  fonts cascade past unloadable bitmap fonts; line height uses
+  ascent+descent (no clipped descenders); animated GIF/WebP frames are
+  padded to a common size instead of being silently cropped; control
+  segments are skipped; fps is validated; saves are atomic
+- **Policy**: `CI=false` no longer counts as CI; `FORCE_COLOR=2`/`3`
+  (npm convention) force color; `NO_COLOR=""` (empty) keeps color per the
+  no-color.org spec
+- `text()` parses Rich markup consistently with and without style kwargs
+- Animations erase the previous frame before redrawing (no artifacts when
+  frames shrink)
+- Long frame titles truncate with an ellipsis instead of disappearing
+- Legacy content gradients respect `policy.color=False`
+- The crude color-name filter actually filters (`FILTERED_COLORS` now
+  excludes all 17 crude names; separator mismatch made it a no-op)
+- User `ConsoleObject` subclasses serialize nested objects with their
+  `type` key (default `_content_to_dict` walked `asdict()` output)
+
+### Changed
+
+- **`Console(theme="typo")` raises `KeyError` with suggestions** instead of
+  silently falling back to the default theme; `THEMES.all()` returns actual
+  registry contents (including `fire`, `sunny`, and user registrations)
+- **`"solid"` border in the object pipeline maps to SQUARE** (visually
+  distinct from `"rounded"`, which it used to alias); `Frame.width` is
+  honored; `Frame.align` and `Layout.equal_width` are implemented; HTML
+  renders `Frame.subtitle`/`width`/`align` and per-column options
+- **Jinja templates render sandboxed by default**
+  (`jinja2.sandbox.SandboxedEnvironment`); pass `trusted=True` for
+  unrestricted templates you author yourself
+- Rich's `cell_len` patch for image/html consoles is scoped to render and
+  export calls (refcounted) — constructing an export console no longer
+  mutates Rich process-wide, and exports no longer un-patch it permanently
+- JSON schema matches the implementation: border enum covers all renderer
+  names, the closed effect enum is dropped, string table columns validate,
+  and the `items` children alias is implemented
+- All builders share one full `style()` parameter set;
+  `LayoutBuilder.style()` exists
+
+### Performance
+
+- Frame-drawing hot path ~23% faster (colorize prefix caching, direct
+  ANSI alignment instead of triple round-trips, cached emoji-spacing
+  adjustment and regex, dict-based renderer dispatch, renderer reuse)
+- Export: font discovery cached process-wide (was ~9 `fc-list` spawns +
+  9 directory walks per export); one emoji source per exporter; CDN
+  failures negative-cached with a 3s timeout
+
+### Removed
+
+- Dead `styledconsole.rich` package (its documented imports raised
+  `ImportError`; the shipped VS16 fix lives in `utils/rich_compat`)
+- No-op `default_gluing_emojis()` API, unimplemented
+  `EffectSpec.background_colors` field, tests-only `BorderStyle.render_*`
+  drawing methods, and assorted unreachable code
+
+______________________________________________________________________
+
 ## [0.10.5] - 2026-03-24
 
 ### Internal Cleanup
