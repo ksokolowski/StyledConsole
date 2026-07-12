@@ -13,9 +13,14 @@ class TestKittyTerminalZwjWidth:
 
     @pytest.fixture
     def kitty_env(self):
-        """Mock Kitty terminal environment."""
-        with mock.patch.dict(os.environ, {"KITTY_WINDOW_ID": "1"}):
-            # Clear any caches that might affect terminal detection
+        """Mock Kitty terminal environment.
+
+        Uses clear=True so ambient terminal identity (TERM=xterm-ghostty on a
+        Ghostty host, TERM_PROGRAM, WEZTERM_*, ITERM_*) cannot win detection
+        over the Kitty markers — detection checks TERM before KITTY_WINDOW_ID.
+        """
+        kitty_only = {"TERM": "xterm-kitty", "KITTY_WINDOW_ID": "1"}
+        with mock.patch.dict(os.environ, kitty_only, clear=True):
             from styledconsole.utils.text import _visual_width_cached
 
             _visual_width_cached.cache_clear()
@@ -24,9 +29,9 @@ class TestKittyTerminalZwjWidth:
 
     @pytest.fixture
     def non_kitty_env(self):
-        """Mock non-Kitty terminal environment."""
-        env_without_kitty = {k: v for k, v in os.environ.items() if not k.startswith("KITTY")}
-        with mock.patch.dict(os.environ, env_without_kitty, clear=True):
+        """Mock non-Kitty terminal environment (plain xterm, standard mode)."""
+        plain_env = {"TERM": "xterm-256color"}
+        with mock.patch.dict(os.environ, plain_env, clear=True):
             from styledconsole.utils.text import _visual_width_cached
 
             _visual_width_cached.cache_clear()
