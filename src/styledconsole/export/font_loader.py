@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from .config import (
     FONT_DIRS,
@@ -35,16 +35,33 @@ __all__ = [
 ]
 
 
+# fc-list style names that count as each requested style. DejaVu ships its
+# regular face as "Book"; oblique faces are italics.
+_FC_STYLE_ALIASES = {
+    "Regular": {"regular", "book", "roman", "normal"},
+    "Bold": {"bold"},
+    "Italic": {"italic", "oblique"},
+    "Bold Italic": {"bold italic", "bold oblique"},
+}
+
+
 class FontFinder:
     """Cross-platform font discovery utility.
 
     Attempts to find font files by:
     1. Using `fc-list` if available (Linux/macOS)
     2. Scanning standard system font directories
+
+    Discovery results are cached at class level: font files do not change
+    within a process, and every export used to re-run the full discovery
+    (fc-list subprocess spawns + os.walk of system font dirs).
     """
 
+    _shared_cache: ClassVar[dict[str, str | None]] = {}
+    _fc_list_output: ClassVar[str | None] = None
+
     def __init__(self) -> None:
-        self._cache: dict[str, str | None] = {}
+        self._cache = FontFinder._shared_cache
         self._system = sys.platform
 
     def find_font(self, font_names: list[str], style: str = "Regular") -> str | None:
@@ -82,35 +99,42 @@ class FontFinder:
         # Fallback: Scan standard directories
         return self._scan_font_directories(name, style)
 
+    def _get_fc_list_output(self) -> str:
+        """Run fc-list once per process and cache the full listing."""
+        if FontFinder._fc_list_output is None:
+            output = ""
+            if shutil.which("fc-list"):
+                try:
+                    cmd = ["fc-list", ":", "family", "style", "file"]
+                    output = subprocess.check_output(cmd, text=True)
+                except subprocess.SubprocessError:
+                    output = ""
+            FontFinder._fc_list_output = output
+        return FontFinder._fc_list_output
+
     def _try_fc_list(self, name: str, style: str) -> str | None:
-        """Try to find font using fc-list command."""
-        if not shutil.which("fc-list"):
-            return None
+        """Try to find font using fc-list output.
 
-        try:
-            # fc-list : family style file
-            cmd = ["fc-list", ":", "family", "style", "file"]
-            output = subprocess.check_output(cmd, text=True)
-            for line in output.splitlines():
-                if ":" not in line:
-                    continue
-                parts = [p.strip() for p in line.split(":")]
-                if len(parts) < 3:
-                    # Sometimes family/style might contain colons?
-                    # But basic format is file: family: style
-                    # If file path has colon, we might have issues, but unlikely for font paths.
-                    continue
+        Real output lines look like
+        ``/path/DejaVuSansMono.ttf: DejaVu Sans Mono:style=Book`` — the
+        style field carries a ``style=`` prefix and DejaVu's regular face
+        is named "Book", both of which the old parser missed (making this
+        entire path dead code).
+        """
+        wanted = _FC_STYLE_ALIASES.get(style, {style.lower()})
 
-                # parts[0] is often file, but check valid index
-                # fc-list output with 3 args usually gives: file: family: style
-                file_path = parts[0]
-                families = [f.strip() for f in parts[1].split(",")]
-                styles = [s.strip() for s in parts[2].split(",")]
+        for line in self._get_fc_list_output().splitlines():
+            parts = [p.strip() for p in line.split(":")]
+            if len(parts) < 3:
+                continue
 
-                if name in families and style in styles:
-                    return file_path
-        except subprocess.SubprocessError:
-            pass
+            file_path = parts[0]
+            families = [f.strip() for f in parts[1].split(",")]
+            style_field = parts[2].removeprefix("style=")
+            styles = [s.strip().lower() for s in style_field.split(",")]
+
+            if name in families and any(s in wanted for s in styles):
+                return file_path
 
         return None
 
@@ -137,25 +161,27 @@ class FontFinder:
     def _check_font_file(
         self, filename: str, clean_name: str, style: str, suffixes: list[str], root: str
     ) -> str | None:
-        """Check if a font file matches the desired name and style."""
+        """Check if a font file matches the desired name and style.
+
+        The stem must equal name+suffix exactly: an endswith() check made
+        an Italic request ("-Oblique") match "-BoldOblique" files, so
+        italic text rendered bold-italic depending on os.walk order.
+        """
         if not filename.lower().endswith((".ttf", ".otf")):
             return None
 
-        # Check if filename roughly matches
-        if clean_name.lower() not in filename.lower():
+        stem = Path(filename).stem.lower()
+        base = clean_name.lower()
+
+        if base not in stem:
             return None
 
-        # Special case for Regular: also match exact filename without suffix
-        # e.g. "DejaVuSansMono.ttf"
-        if style == "Regular":
-            stem = Path(filename).stem
-            if stem.lower() == clean_name.lower():
-                return os.path.join(root, filename)
+        # Regular: exact filename without suffix, e.g. "DejaVuSansMono.ttf"
+        if style == "Regular" and stem == base:
+            return os.path.join(root, filename)
 
         for suffix in suffixes:
-            # Strict suffix check to distinguish Bold from BoldItalic
-            stem = Path(filename).stem
-            if stem.lower().endswith(suffix.lower()):
+            if stem == base + suffix.lower():
                 return os.path.join(root, filename)
 
         return None
@@ -205,10 +231,24 @@ class FontFinder:
 
         return family_map
 
+    def find_fallback_fonts(self) -> list[str]:
+        """All candidate fallback font paths for special characters, best first.
+
+        Returned as a list so the loader can cascade: the first candidate
+        may be an unloadable bitmap color font (NotoColorEmoji raises
+        "invalid pixel size" at text sizes) while later ones load fine.
+        """
+        paths: list[str] = []
+        for name in [*FONT_NAMES_EMOJI, "Symbola", "FreeMono", "DejaVu Sans"]:
+            path = self.find_font([name], "Regular")
+            if path and path not in paths:
+                paths.append(path)
+        return paths
+
     def find_fallback_font(self) -> str | None:
         """Find a fallback font for special characters (Braille/Emoji)."""
-        # Try finding a font that likely has symbols
-        return self.find_font([*FONT_NAMES_EMOJI, "Symbola", "FreeMono"], "Regular")
+        candidates = self.find_fallback_fonts()
+        return candidates[0] if candidates else None
 
 
 class FontLoader:
@@ -300,12 +340,14 @@ class FontLoader:
         self.font_family = FontFamily(regular=self.font)
 
     def _load_fallback_font(self, image_font_module: Any) -> None:
-        """Load fallback font for special characters."""
+        """Load the first loadable fallback font for special characters."""
         font_size = self._theme.font_size
-        path = self._finder.find_fallback_font()
 
-        if path:
-            self.fallback_font = self._try_load_font(image_font_module, path, font_size)
+        for path in self._finder.find_fallback_fonts():
+            font = self._try_load_font(image_font_module, path, font_size)
+            if font:
+                self.fallback_font = font
+                return
 
     def _calculate_char_dimensions(self) -> None:
         """Calculate character width and height for the loaded font."""
@@ -322,6 +364,13 @@ class FontLoader:
             bbox = draw.textbbox((0, 0), FONT_MEASURE_CHAR, font=self.font)
             self.char_width = int(bbox[2] - bbox[0])
 
-        bbox = draw.textbbox((0, 0), FONT_MEASURE_CHAR, font=self.font)
-        char_height = bbox[3] - bbox[1]
+        # Line height must cover ascent+descent, not the bbox of "M" (cap
+        # height only) — the old metric clipped descenders and let lines
+        # overlap at line_height=1.0.
+        try:
+            ascent, descent = self.font.getmetrics()
+            char_height = ascent + descent
+        except AttributeError:
+            bbox = draw.textbbox((0, 0), FONT_MEASURE_CHAR, font=self.font)
+            char_height = bbox[3] - bbox[1]
         self.char_height = char_height * self._theme.line_height

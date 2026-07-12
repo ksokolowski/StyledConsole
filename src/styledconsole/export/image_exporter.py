@@ -14,7 +14,9 @@ Requires: pip install styledconsole[image] (or Pillow>=10.0.0)
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -81,6 +83,18 @@ class ImageExporter:
         self._render_emojis = render_emojis
         self._font_loader = FontLoader(self._theme, font_path)
         self._frames: list[PILImage.Image] = []
+
+    def _get_emoji_source(self):
+        """Single emoji source per exporter.
+
+        Constructing a fresh source per render frame discarded the emoji
+        bitmap cache — a 50-frame GIF re-rasterized every emoji 100 times.
+        """
+        if self._emoji_source is None:
+            from .emoji_renderer import NotoColorEmojiSource
+
+            self._emoji_source = NotoColorEmojiSource()
+        return self._emoji_source
 
     # -------------------------------------------------------------------------
     # Pillow imports
@@ -287,6 +301,11 @@ class ImageExporter:
         lines: list[list[Segment]] = [[]]
 
         for segment in self._console._record_buffer:
+            # Skip control segments (cursor movement, erase codes from
+            # Live/Progress) like Rich's own export_text/export_svg do —
+            # their escape bytes are not renderable content.
+            if segment.control:
+                continue
             if segment.text == "\n":
                 lines.append([])
             elif segment.text:
@@ -372,10 +391,10 @@ class ImageExporter:
         try:
             from PIL import Image as PILImage
 
-            from .emoji_renderer import EmojiRenderer, NotoColorEmojiSource
+            from .emoji_renderer import EmojiRenderer
 
             temp_img = PILImage.new("RGB", (1, 1))
-            source = self._emoji_source or NotoColorEmojiSource()
+            source = self._get_emoji_source()
             return EmojiRenderer(
                 image=temp_img,
                 source=source,
@@ -499,12 +518,11 @@ class ImageExporter:
             return None
 
         try:
-            from .emoji_renderer import EmojiRenderer, NotoColorEmojiSource
+            from .emoji_renderer import EmojiRenderer
 
-            source = self._emoji_source or NotoColorEmojiSource()
             return EmojiRenderer(
                 image=img,
-                source=source,
+                source=self._get_emoji_source(),
                 emoji_scale_factor=1.0,
                 emoji_position_offset=(0, 0),
                 char_width=self._font_loader.char_width,
@@ -735,6 +753,9 @@ class ImageExporter:
             do_auto_crop: If True, crop all frames to common bounding box.
             crop_margin: Margin in pixels when do_auto_crop is True.
         """
+        if fps < 1:
+            raise ValueError(f"fps must be >= 1, got {fps}")
+
         frames = self._frames if self._frames else [self._render_frame()]
         bg_color = self._theme.background
 
@@ -746,7 +767,33 @@ class ImageExporter:
             self._save_single_frame(path, fmt, frames[0], quality, do_auto_crop, crop_margin)
             return
 
+        # Pillow silently crops appended frames to frame[0]'s dimensions;
+        # auto-sized captures grow over time, so pad every frame to the
+        # common maximum instead of losing the bottom/right of later ones.
+        frames = self._pad_frames_to_common_size(frames, bg_color)
+
         self._save_multiple_frames(path, fmt, frames, fps, loop, quality)
+
+    def _pad_frames_to_common_size(
+        self, frames: list[PILImage.Image], bg_color: str | tuple[int, ...]
+    ) -> list[PILImage.Image]:
+        """Pad all frames to (max width, max height) with the background color."""
+        max_w = max(f.width for f in frames)
+        max_h = max(f.height for f in frames)
+        if all(f.width == max_w and f.height == max_h for f in frames):
+            return frames
+
+        from PIL import Image
+
+        padded: list[PILImage.Image] = []
+        for frame in frames:
+            if frame.width == max_w and frame.height == max_h:
+                padded.append(frame)
+                continue
+            canvas = Image.new(frame.mode, (max_w, max_h), bg_color)
+            canvas.paste(frame, (0, 0))
+            padded.append(canvas)
+        return padded
 
     def _save_single_frame(
         self,
@@ -805,7 +852,16 @@ class ImageExporter:
         if fmt == "WEBP":
             save_kwargs["quality"] = quality
 
-        frames[0].save(path, fmt, **save_kwargs)
+        # Write via temp file + rename so an encoder crash can't leave a
+        # truncated file at the destination.
+        tmp_path = f"{path}.tmp"
+        try:
+            frames[0].save(tmp_path, fmt, **save_kwargs)
+            os.replace(tmp_path, path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+            raise
 
 
 __all__ = ["DEFAULT_THEME", "FontFamily", "ImageExporter", "ImageTheme", "TextStyle"]

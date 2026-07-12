@@ -9,8 +9,11 @@ but rewritten from scratch to support emoji v2.x library.
 
 from __future__ import annotations
 
+import os
+import warnings
 from abc import ABC, abstractmethod
 from io import BytesIO
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.error import HTTPError
 from urllib.parse import quote_plus
@@ -42,12 +45,11 @@ emojicdn.elk.sh provides emoji images in multiple styles.
 It's a free service that serves PNG images of emojis.
 """
 
-CDN_REQUEST_TIMEOUT_SECONDS = 10
+CDN_REQUEST_TIMEOUT_SECONDS = 3
 """HTTP request timeout for CDN requests in seconds.
 
-10 seconds provides a reasonable balance between:
-- Allowing slow connections to complete
-- Not blocking too long on failed requests
+Kept short: a failed fetch blocks rendering, and failures are
+negative-cached per process so each missing emoji stalls at most once.
 """
 
 CDN_USER_AGENT = "Mozilla/5.0"
@@ -86,11 +88,61 @@ too close to the rendered content.
 """
 
 NOTO_COLOR_EMOJI_FONT_NAME = "NotoColorEmoji.ttf"
-"""Filename of the NotoColorEmoji font.
+"""Filename of the NotoColorEmoji font."""
 
-This font should be placed in the 'fonts' subdirectory
-of the export module.
-"""
+NOTO_COLOR_EMOJI_URL = (
+    "https://github.com/googlefonts/noto-emoji/raw/v2.047/fonts/NotoColorEmoji.ttf"
+)
+"""Release-pinned download URL for the NotoColorEmoji font (OFL 1.1)."""
+
+_TTF_MAGIC = (b"\x00\x01\x00\x00", b"true", b"ttcf", b"OTTO")
+
+
+def default_emoji_font_cache_path() -> Path:
+    """Per-user cache location for the downloaded emoji font."""
+    cache_root = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    return cache_root / "styledconsole" / NOTO_COLOR_EMOJI_FONT_NAME
+
+
+def emoji_font_candidates() -> list[Path]:
+    """Candidate NotoColorEmoji paths, in resolution order.
+
+    1. STYLEDCONSOLE_EMOJI_FONT env override
+    2. per-user cache dir (populated by ``download_emoji_font``)
+    3. the package's fonts/ dir (source checkouts that placed it there)
+    """
+    candidates: list[Path] = []
+    env_path = os.environ.get("STYLEDCONSOLE_EMOJI_FONT")
+    if env_path:
+        candidates.append(Path(env_path))
+    candidates.append(default_emoji_font_cache_path())
+    candidates.append(Path(__file__).parent / "fonts" / NOTO_COLOR_EMOJI_FONT_NAME)
+    return candidates
+
+
+def download_emoji_font(dest: Path | None = None) -> Path:
+    """Download NotoColorEmoji.ttf into the styledconsole cache dir.
+
+    Invoked via ``python -m styledconsole download-emoji-font``. The file
+    is sanity-checked (TrueType magic bytes) and written atomically.
+
+    Returns:
+        The path the font was written to.
+    """
+    dest = dest or default_emoji_font_cache_path()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    req = Request(NOTO_COLOR_EMOJI_URL, headers={"User-Agent": CDN_USER_AGENT})
+    with urlopen(req, timeout=60) as response:
+        data = response.read()
+
+    if data[:4] not in _TTF_MAGIC or len(data) < 1_000_000:
+        raise ValueError("Downloaded file does not look like the NotoColorEmoji font")
+
+    tmp = dest.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, dest)
+    return dest
 
 
 # =============================================================================
@@ -132,8 +184,9 @@ class CDNEmojiSource(BaseEmojiSource):
     STYLE: str = ""
 
     def __init__(self) -> None:
-        """Initialize the CDN source with an empty cache."""
+        """Initialize the CDN source with empty positive and negative caches."""
         self._cache: dict[str, BytesIO] = {}
+        self._failed: set[str] = set()
 
     def _request(self, url: str) -> bytes | None:
         """Make HTTP request to fetch emoji image.
@@ -167,6 +220,11 @@ class CDNEmojiSource(BaseEmojiSource):
             stream.seek(0)
             return stream
 
+        # Negative cache: without it, an offline user pays the full request
+        # timeout for EVERY occurrence of the same emoji in every render.
+        if emoji in self._failed:
+            return None
+
         url = self._build_url(emoji)
         data = self._request(url)
 
@@ -175,6 +233,8 @@ class CDNEmojiSource(BaseEmojiSource):
             self._cache[emoji] = stream
             stream.seek(0)
             return stream
+
+        self._failed.add(emoji)
         return None
 
     def _build_url(self, emoji: str) -> str:
@@ -273,7 +333,12 @@ class NotoColorEmojiSource(BaseEmojiSource):
         self._font_loaded: bool = False
 
     def _load_font(self) -> bool:
-        """Load the NotoColorEmoji font.
+        """Load the NotoColorEmoji font from any known location.
+
+        Tries the env override, the per-user cache, the package fonts/
+        dir, and finally the system-installed "Noto Color Emoji" via font
+        discovery. Warns once when nothing is found — the old silent
+        failure rendered every emoji as a placeholder box with no clue why.
 
         Returns:
             True if font loaded successfully, False otherwise.
@@ -283,16 +348,34 @@ class NotoColorEmojiSource(BaseEmojiSource):
 
         self._font_loaded = True
         try:
-            from pathlib import Path
-
             from PIL import ImageFont
+        except ImportError:
+            return False
 
-            font_path = Path(__file__).parent / "fonts" / NOTO_COLOR_EMOJI_FONT_NAME
-            if font_path.exists():
-                self._font = ImageFont.truetype(str(font_path), size=NOTO_COLOR_EMOJI_FONT_SIZE)
+        paths = [str(p) for p in emoji_font_candidates() if p.is_file()]
+
+        # System-installed font as the last candidate
+        from styledconsole.export.font_loader import FontFinder
+
+        system_path = FontFinder().find_font(["Noto Color Emoji"], "Regular")
+        if system_path:
+            paths.append(system_path)
+
+        for path in paths:
+            try:
+                self._font = ImageFont.truetype(path, size=NOTO_COLOR_EMOJI_FONT_SIZE)
                 return True
-        except Exception:
-            pass
+            except OSError:
+                continue
+
+        warnings.warn(
+            "NotoColorEmoji font not found — emojis in exported images will "
+            "render as placeholder boxes. Install the 'Noto Color Emoji' "
+            "system font, run 'python -m styledconsole download-emoji-font', "
+            "or point STYLEDCONSOLE_EMOJI_FONT at a font file.",
+            UserWarning,
+            stacklevel=2,
+        )
         return False
 
     def get_emoji(self, emoji: str) -> BytesIO | None:
@@ -345,5 +428,10 @@ class NotoColorEmojiSource(BaseEmojiSource):
             stream.seek(0)
             return stream
 
-        except Exception:
+        except Exception as exc:
+            warnings.warn(
+                f"Failed to render emoji {emoji!r} from font: {exc}",
+                UserWarning,
+                stacklevel=2,
+            )
             return None

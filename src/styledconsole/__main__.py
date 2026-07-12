@@ -392,6 +392,19 @@ def cmd_schema(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_download_emoji_font(args: argparse.Namespace) -> int:
+    """Download the NotoColorEmoji font for offline image-export emoji."""
+    from styledconsole.export.emoji_sources import download_emoji_font
+
+    try:
+        dest = download_emoji_font()
+    except Exception as exc:
+        print(f"Download failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"NotoColorEmoji installed at {dest}")
+    return 0
+
+
 def main() -> int:
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
@@ -444,6 +457,13 @@ Documentation: https://github.com/ksokolowski/StyledConsole
     schema_parser.add_argument("--path", "-p", action="store_true", help="Print path only")
     schema_parser.add_argument("--json", "-j", action="store_true", help="Print schema JSON")
     schema_parser.set_defaults(func=cmd_schema)
+
+    # download-emoji-font command
+    font_parser = subparsers.add_parser(
+        "download-emoji-font",
+        help="Download NotoColorEmoji for offline emoji in PNG/GIF exports",
+    )
+    font_parser.set_defaults(func=cmd_download_emoji_font)
 
     args = parser.parse_args()
 
