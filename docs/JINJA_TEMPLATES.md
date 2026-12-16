@@ -1,7 +1,7 @@
 # StyledConsole Jinja2 Templates
 
-**Version:** 0.10.0
-**Last Updated:** January 2026
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
 
 Generate dynamic terminal UIs from data using Jinja2 templates. Perfect for server status displays, reports, dashboards that update from live data.
 

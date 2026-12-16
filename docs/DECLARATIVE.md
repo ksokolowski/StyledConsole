@@ -1,7 +1,7 @@
 # StyledConsole Declarative Guide
 
-**Version:** 0.10.0
-**Last Updated:** January 2026
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
 
 Create beautiful terminal UIs using JSON or YAML configuration files. No Python expertise required — just define your layout in a config file and render it.
 

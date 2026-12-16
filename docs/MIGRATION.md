@@ -1,9 +1,10 @@
 # StyledConsole Migration Guide
 
-**Version:** 0.10.0
-**Last Updated:** January 2026
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
 
-This guide helps you upgrade from earlier versions of StyledConsole to v0.10.0.
+This guide helps you upgrade from earlier versions of StyledConsole. It covers
+the Classic → v0.10.0 transition in depth, plus the smaller v0.11.x changes.
 
 ______________________________________________________________________
 
@@ -16,6 +17,7 @@ ______________________________________________________________________
 1. [New Features](#new-features)
 1. [Breaking Changes](#breaking-changes)
 1. [Deprecations](#deprecations)
+1. [Upgrading to v0.11.x](#upgrading-to-v011x)
 
 ______________________________________________________________________
 
@@ -425,6 +427,52 @@ console.render_object(ui)
 
 ______________________________________________________________________
 
+## Upgrading to v0.11.x
+
+v0.11.0 (quality and correctness) and v0.11.1 (terminal accuracy) require no
+code changes for most users, but check these points:
+
+### Removed: the `styledconsole.rich` Package
+
+The dead `styledconsole.rich` package was removed (its documented imports
+raised `ImportError` anyway). The VS16 emoji fix it carried lives in
+`styledconsole.utils.rich_compat`.
+
+### Deprecated: the `rendering.Renderer` Alias
+
+`styledconsole.rendering.Renderer` is now a deprecated alias for
+`ObjectRenderer` and will be removed in v0.12.0. Use `ObjectRenderer`, or the
+public `styledconsole.Renderer` type alias.
+
+### Behavior Changes
+
+- **`"solid"` border maps to SQUARE in the object pipeline** — visually
+  distinct from `"rounded"` (previously it aliased it). Pick borders
+  explicitly if you relied on the old aliasing.
+- **`Frame.width` is honored; `Frame.align` and `Layout.equal_width` are
+  implemented** — frames with these set may render at different widths than
+  before.
+- **Jinja templates render sandboxed by default**
+  (`jinja2.sandbox.SandboxedEnvironment`). Pass `trusted=True` for templates
+  you author yourself that need unrestricted rendering.
+
+### Terminal Degradation (v0.11.1)
+
+- DEC VT-family terminals (`TERM=vt100`/`vt220`/...) now degrade to ASCII
+  borders, no color, and no emoji (previously only `TERM=dumb` degraded).
+  `FORCE_COLOR` remains the escape hatch.
+- VTE-based terminals (Ptyxis, GNOME Terminal) get a dedicated width mode
+  that keeps frames aligned with emoji-heavy content.
+
+### Deprecated (Still Work, Emit Warnings)
+
+- `start_color`/`end_color` and `border_gradient_start`/`end` on `frame()`
+  and `banner()` — use `effect=EffectSpec.gradient(...)`. (`frame_group()`
+  still accepts `border_gradient_start`/`end` as its current API.)
+- `EmojiConstants` — use `EMOJI` directly (removal planned for v1.0.0).
+
+______________________________________________________________________
+
 ## Need Help?
 
 - [Python API Guide](PYTHON_API.md) — Full API reference
@@ -436,14 +484,17 @@ ______________________________________________________________________
 
 ## Version History
 
-| Version  | Highlights                                                    |
-| -------- | ------------------------------------------------------------- |
-| v0.10.0  | Builder pattern, Model objects, JSON/YAML/Jinja2, 90 palettes |
-| v0.9.9.5 | Horizontal/grid layouts, phase animations, StyledColumns      |
-| v0.9.9   | Image export (PNG, WebP, GIF)                                 |
-| v0.9.5   | Icons module with ASCII fallback                              |
-| v0.9.0   | Effects system, EFFECTS registry                              |
-| v0.8.0   | Themes                                                        |
-| v0.7.0   | Frame groups                                                  |
+| Version  | Highlights                                                       |
+| -------- | ---------------------------------------------------------------- |
+| v0.11.2  | Repo hygiene, dynamic README badges                              |
+| v0.11.1  | VTE terminal width accuracy, VT degradation                      |
+| v0.11.0  | Code review remediation, grapheme-accurate widths, faster frames |
+| v0.10.0  | Builder pattern, Model objects, JSON/YAML/Jinja2, 90 palettes    |
+| v0.9.9.5 | Horizontal/grid layouts, phase animations, StyledColumns         |
+| v0.9.9   | Image export (PNG, WebP, GIF)                                    |
+| v0.9.5   | Icons module with ASCII fallback                                 |
+| v0.9.0   | Effects system, EFFECTS registry                                 |
+| v0.8.0   | Themes                                                           |
+| v0.7.0   | Frame groups                                                     |
 
 See [CHANGELOG.md](../CHANGELOG.md) for full version history.

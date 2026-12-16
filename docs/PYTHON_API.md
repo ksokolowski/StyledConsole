@@ -1,7 +1,7 @@
 # 🐍 StyledConsole Python API
 
-**Version:** 0.10.0
-**Last Updated:** January 2026
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
 
 The Python API provides complete control over StyledConsole's features. This is the **most powerful interface**, offering builders, model objects, effects, themes, and export capabilities.
 
