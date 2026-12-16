@@ -4,6 +4,8 @@ Tests the context manager that captures frame() calls and renders
 them together as a group when the context exits.
 """
 
+import warnings
+
 import pytest
 
 from styledconsole import Console
@@ -238,7 +240,9 @@ class TestGroupContextWithFrameOptions:
     def test_frame_with_gradient_inside_group(self):
         """Frame with gradient works inside group."""
         console = Console(record=True, width=80)
-        with console.group():
+        # Legacy gradient params emit an expected DeprecationWarning
+        with console.group(), warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
             console.frame(
                 "Gradient",
                 border_gradient_start="cyan",

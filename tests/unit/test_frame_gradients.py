@@ -1,6 +1,7 @@
 """Frame content-gradient rendering through the public API."""
 
 import io
+import warnings
 
 from styledconsole import Console
 from styledconsole.policy import RenderPolicy
@@ -12,7 +13,10 @@ def test_frame_gradient_rendering():
     console = Console(file=buffer, width=80)
 
     content = ["Line 1", "Line 2", "Line 3"]
-    console.frame(content, start_color="#ff0000", end_color="#0000ff", border="solid")
+    # Legacy gradient params emit an expected DeprecationWarning
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        console.frame(content, start_color="#ff0000", end_color="#0000ff", border="solid")
 
     output = buffer.getvalue()
     assert "Line 1" in output
@@ -24,12 +28,15 @@ def test_frame_gradient_emits_endpoint_colors():
     buffer = io.StringIO()
     console = Console(file=buffer, width=80, policy=RenderPolicy.full())
 
-    console.frame(
-        "Line 1\nLine 2\nLine 3",
-        start_color="#ff0000",
-        end_color="#0000ff",
-        border="solid",
-    )
+    # Legacy gradient params emit an expected DeprecationWarning
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        console.frame(
+            "Line 1\nLine 2\nLine 3",
+            start_color="#ff0000",
+            end_color="#0000ff",
+            border="solid",
+        )
     output = buffer.getvalue()
 
     # Truecolor codes present, and the gradient actually varies per line

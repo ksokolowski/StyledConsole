@@ -1,5 +1,7 @@
 """Tests for image export functionality."""
 
+import warnings
+
 import pytest
 
 from styledconsole import Console
@@ -116,12 +118,15 @@ class TestImageExport:
     def test_export_with_gradient_border(self, tmp_path):
         """Export works with gradient borders."""
         console = Console(record=True)
-        console.frame(
-            "Gradient border test",
-            border="rounded",
-            border_gradient_start="green",
-            border_gradient_end="cyan",
-        )
+        # Legacy gradient params emit an expected DeprecationWarning
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            console.frame(
+                "Gradient border test",
+                border="rounded",
+                border_gradient_start="green",
+                border_gradient_end="cyan",
+            )
 
         path = tmp_path / "gradient.png"
         console.export_png(str(path))

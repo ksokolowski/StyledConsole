@@ -2,6 +2,7 @@
 
 import io
 import logging
+import warnings
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -197,11 +198,14 @@ class TestConsoleFrameMethod:
         buffer = io.StringIO()
         console = Console(file=buffer, detect_terminal=False)
 
-        console.frame(
-            ["Line 1", "Line 2"],
-            start_color="red",
-            end_color="blue",
-        )
+        # Legacy gradient params emit an expected DeprecationWarning
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            console.frame(
+                ["Line 1", "Line 2"],
+                start_color="red",
+                end_color="blue",
+            )
         output = buffer.getvalue()
 
         assert "Line 1" in output
@@ -259,11 +263,14 @@ class TestConsoleBannerMethod:
         buffer = io.StringIO()
         console = Console(file=buffer, detect_terminal=False)
 
-        console.banner(
-            "OK",
-            start_color="red",
-            end_color="blue",
-        )
+        # Legacy gradient params emit an expected DeprecationWarning
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            console.banner(
+                "OK",
+                start_color="red",
+                end_color="blue",
+            )
         output = buffer.getvalue()
 
         assert len(output) > 0
