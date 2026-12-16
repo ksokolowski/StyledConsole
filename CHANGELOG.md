@@ -5,6 +5,39 @@ All notable changes to StyledConsole will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.2] - 2026-12-16
+
+### Fixed
+
+- **`TestResult` no longer confuses pytest**: marked with `__test__ = False`
+  so pytest stops trying to collect the `presets.summary` TypedDict as a test
+  class. No runtime behavior change.
+- Test suite now runs with zero warnings: uses of the legacy gradient
+  arguments in tests explicitly expect the `DeprecationWarning`.
+
+### Changed
+
+- **README badges are generated, not hardcoded**: `scripts/readme/generate.py`
+  computes the version (from `pyproject.toml`), the passing-test count, and the
+  coverage percentage (single instrumented pytest run) at generation time, and
+  fails loudly instead of writing placeholder badges.
+- **Coverage moved out of pytest `addopts`**: it now runs only via
+  `make coverage` and CI, so ad-hoc test runs no longer pay the coverage cost
+  or need `--no-cov`.
+- Removed the dead `sdist exclude = ["/list"]` from `pyproject.toml`.
+
+### Documentation
+
+- Agent instructions consolidated into a single tracked `AGENTS.md` (the
+  cross-tool standard); `.github/copilot-instructions.md` and the gitignored
+  `CLAUDE.md` were removed.
+- Internal "superpowers" planning docs moved to the private
+  StyledConsole-Internal repo; `.claude/` agent state untracked and gitignored.
+- `docs/DEVELOPER_GUIDE.md`: dropped the dead `rich/` package tree (removed in
+  0.11.0), documented `utils/rich_compat.py`.
+- Markdown hygiene across `CHANGELOG.md` and the README templates
+  (mdformat / pre-commit normalization).
+
 ## [0.11.1] - 2026-07-12
 
 ### Fixed
