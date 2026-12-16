@@ -2,9 +2,9 @@
 
 [![Python >=3.10](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Version](https://img.shields.io/badge/version-<!-- VERSION -->-brightgreen.svg)](https://github.com/ksokolowski/StyledConsole/releases)
-[![Tests](https://img.shields.io/badge/tests-<!-- TEST_COUNT -->%20passing-success.svg)](https://github.com/ksokolowski/StyledConsole)
-[![Coverage](https://img.shields.io/badge/coverage-<!-- COVERAGE -->%25-brightgreen.svg)](https://github.com/ksokolowski/StyledConsole)
+[!\[Version\](https://img.shields.io/badge/version-<!-- VERSION -->-brightgreen.svg)](https://github.com/ksokolowski/StyledConsole/releases)
+[!\[Tests\](https://img.shields.io/badge/tests-<!-- TEST_COUNT -->%20passing-success.svg)](https://github.com/ksokolowski/StyledConsole)
+[!\[Coverage\](https://img.shields.io/badge/coverage-<!-- COVERAGE -->%25-brightgreen.svg)](https://github.com/ksokolowski/StyledConsole)
 [![PyPI](https://img.shields.io/pypi/v/styledconsole.svg)](https://pypi.org/project/styledconsole/)
 
 **A multi-interface Python library for elegant terminal output** — use Python code, JSON/YAML configuration, or Jinja2 templates to create beautiful CLI experiences.

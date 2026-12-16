@@ -19,11 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an emoji corpus against an independent emulation of VTE's
   algorithm, and the Examples repo gained a validator that sweeps all
   example sources the same way.
+
 - **DEC VT-family terminals** (`TERM=vt100`/`vt220`/...): policy now
   degrades to pure-ASCII borders, no color, no emoji (previously only
-  `TERM=dumb` triggered degradation; VT terminals received Unicode + 
+  `TERM=dumb` triggered degradation; VT terminals received Unicode +
   truecolor + emoji). `FORCE_COLOR` remains the escape hatch. A leaked
   `COLORTERM=truecolor` no longer upgrades VT terminals to truecolor.
+
 - **Linux framebuffer console** (`TERM=linux`): emoji and emoji icons are
   disabled (console fonts have no emoji glyphs); box drawing and color
   stay enabled.
@@ -33,9 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal rendering when the VTE width mode is in effect, so plain
   rich.Table/Panel objects printed through Console measure with the
   VTE-accurate model instead of Rich's own tables
+
 - **StyledTable title/caption obey policy.emoji** like cells do (raw
   emoji from f-string titles previously leaked through when the policy
   disabled emoji)
+
 - Examples repo: VTE alignment validator runs all examples with
   stdin=DEVNULL (stdin-reading examples hung it from interactive
   terminals) and validates every bordered block of their real output

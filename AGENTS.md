@@ -50,7 +50,7 @@ Cross-cutting pieces:
 - **`core/theme.py`** — `Theme`/`THEMES` registry (built on generic `core/registry.py`); new themes go here.
 - **`utils/rich_compat.py`** — `patched_cell_len()` context manager: Rich's `cell_len()` returns 1 for VS16 emoji (☁️, ✅) that modern terminals render at width 2, so it temporarily patches `cell_len` in every Rich module that caches it, using `visual_width()`. No-op on non-modern terminals. Intended to be upstreamable to Rich.
 - **Emoji/icons** — `icons.py` (`IconProvider`, ASCII fallback) is the preferred facade for terminal symbols; emoji-safe width lives in `utils/text.py`.
-- **`data/`** — color/palette data stays human-readable JSON/dicts <100 KB (readability over optimization; a compression experiment was deliberately reverted).
+- **`data/`** — color/palette data stays human-readable JSON/dicts \<100 KB (readability over optimization; a compression experiment was deliberately reverted).
 - Optional extras are lazily imported with friendly errors: Pillow (`export/` images), PyYAML, Jinja2.
 
 ## Hard Rules
@@ -76,15 +76,15 @@ Cross-cutting pieces:
 ### Adding a feature
 
 1. Write tests first in `tests/unit/`
-2. Implement in the appropriate module
-3. Add a demo script under `examples/` (and/or the Examples gallery) + docs update
-4. Verify: `make qa`
+1. Implement in the appropriate module
+1. Add a demo script under `examples/` (and/or the Examples gallery) + docs update
+1. Verify: `make qa`
 
 ### Fixing a bug
 
 1. Write a failing test
-2. Fix the bug
-3. Verify: `uv run pytest tests/unit/test_<module>.py -v`, then the full `make test`
+1. Fix the bug
+1. Verify: `uv run pytest tests/unit/test_<module>.py -v`, then the full `make test`
 
 ## Gotchas
 
