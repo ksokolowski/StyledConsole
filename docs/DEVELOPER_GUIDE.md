@@ -462,12 +462,6 @@ src/styledconsole/
 │   ├── terminal_manager.py       # Terminal detection
 │   └── context.py                # StyleContext dataclass
 │
-├── rich/                         # VS16-aware Rich class wrappers (v0.9.9.6)
-│   ├── __init__.py
-│   ├── cells.py                  # cell_len() with VS16 support
-│   ├── text.py                   # StyledText (extends rich.text.Text)
-│   ├── panel.py                  # StyledPanel (extends rich.panel.Panel)
-│   └── align.py                  # StyledAlign (extends rich.align.Align)
 ├── effects/                      # Gradient effects (v0.4.0, enhanced v0.9.9.2+)
 │   ├── __init__.py               # Public exports (EFFECTS, EffectSpec)
 │   ├── engine.py                 # Unified apply_gradient()
@@ -483,6 +477,7 @@ src/styledconsole/
 │
 └── utils/                        # Utilities
     ├── text.py                   # Emoji-safe width calculation
+    ├── rich_compat.py            # VS16-aware cell_len patching for Rich
     ├── emoji_support.py          # Low-level emoji utilities (PyPI emoji)
     ├── icon_data.py              # Icon → ASCII+color mappings (224 icons)
     ├── color.py                  # Color parsing & gradients
