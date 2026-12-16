@@ -9,6 +9,11 @@ Placeholder formats (used in gallery_template.md):
   <!-- EXAMPLE_IMAGE:name -->  - Insert image only
   <!-- EXAMPLE_FULL:name -->   - Insert both image and code
 
+Placeholder formats (used in template.md, filled at generation time):
+  <!-- VERSION -->             - Version from pyproject.toml
+  <!-- TEST_COUNT -->          - Number of passing unit tests
+  <!-- COVERAGE -->            - Coverage percentage of the unit suite
+
 Usage:
   uv run python scripts/readme/generate.py           # Generate both files
   uv run python scripts/readme/generate.py --images  # Regenerate images + docs
@@ -16,13 +21,14 @@ Usage:
 """
 
 import re
-import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 # Paths relative to this module
 MODULE_DIR = Path(__file__).parent
 PROJECT_ROOT = MODULE_DIR.parent.parent
+PYPROJECT = PROJECT_ROOT / "pyproject.toml"
 
 # Template paths
 README_TEMPLATE = MODULE_DIR / "template.md"
@@ -106,14 +112,85 @@ def process_template(template_content: str, examples: dict) -> str:
     return output
 
 
-def generate_readme() -> None:
-    """Generate README.md from template (simple copy, no placeholders)."""
+def get_version() -> str | None:
+    """Read the package version from pyproject.toml."""
+    try:
+        text = PYPROJECT.read_text()
+    except OSError:
+        return None
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def measure_suite() -> tuple[int | None, str | None]:
+    """Run the unit suite once with coverage; return (passed_count, coverage_pct).
+
+    A single pytest run feeds both badges: the summary line provides the
+    passing-test count, the coverage report's TOTAL line the percentage.
+    Returns (None, None) if the suite cannot be run or fails.
+    """
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "tests/unit",
+                "--cov=styledconsole",
+                "--cov-report=term",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=PROJECT_ROOT,
+            timeout=600,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+
+    passed = re.search(r"(\d+) passed", result.stdout)
+    coverage = re.search(r"^TOTAL.*?(\d+(?:\.\d+)?)%", result.stdout, re.MULTILINE)
+    return (
+        int(passed.group(1)) if passed else None,
+        coverage.group(1) if coverage else None,
+    )
+
+
+def generate_readme() -> bool:
+    """Generate README.md from template, filling dynamic badge placeholders.
+
+    Returns True on success. On measurement failure the existing README.md
+    is left untouched and False is returned, so badges can never silently
+    drift into placeholder text.
+    """
     if not README_TEMPLATE.exists():
         print(f"Template not found: {README_TEMPLATE}")
-        return
+        return False
 
-    shutil.copy(README_TEMPLATE, README_OUTPUT)
+    version = get_version()
+    test_count, coverage = measure_suite()
+
+    replacements = {
+        "<!-- VERSION -->": version,
+        "<!-- TEST_COUNT -->": str(test_count) if test_count is not None else None,
+        "<!-- COVERAGE -->": coverage,
+    }
+    missing = [name for name, value in replacements.items() if value is None]
+    if missing:
+        print(
+            f"Error: could not determine {', '.join(missing)} "
+            "(is the test environment set up and passing?); "
+            "README.md left unchanged."
+        )
+        return False
+
+    output = README_TEMPLATE.read_text()
+    for placeholder, value in replacements.items():
+        output = output.replace(placeholder, value)
+
+    README_OUTPUT.write_text(output)
     print(f"Generated: {README_OUTPUT}")
+    print(f"  version={version} tests={test_count} coverage={coverage}%")
+    return True
 
 
 def generate_gallery(examples: dict) -> None:
@@ -136,11 +213,13 @@ def generate_gallery(examples: dict) -> None:
     print(f"Generated: {GALLERY_OUTPUT}")
 
 
-def generate_all(regenerate_images: bool = False) -> None:
+def generate_all(regenerate_images: bool = False) -> bool:
     """Generate both README.md and docs/GALLERY.md.
 
     Args:
         regenerate_images: If True, regenerate all images first.
+
+    Returns True if README.md was generated successfully.
     """
     examples, generate_all_images_fn = _import_examples()
 
@@ -149,8 +228,9 @@ def generate_all(regenerate_images: bool = False) -> None:
         generate_all_images_fn()
 
     print("Generating documentation...")
-    generate_readme()
+    readme_ok = generate_readme()
     generate_gallery(examples)
+    return readme_ok
 
 
 def main():
@@ -161,7 +241,8 @@ def main():
     if full:
         regenerate = True
 
-    generate_all(regenerate_images=regenerate)
+    if not generate_all(regenerate_images=regenerate):
+        sys.exit(1)
 
 
 if __name__ == "__main__":
