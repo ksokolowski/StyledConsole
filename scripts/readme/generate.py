@@ -10,9 +10,13 @@ Placeholder formats (used in gallery_template.md):
   <!-- EXAMPLE_FULL:name -->   - Insert both image and code
 
 Placeholder formats (used in template.md, filled at generation time):
-  <!-- VERSION -->             - Version from pyproject.toml
-  <!-- TEST_COUNT -->          - Number of passing unit tests
-  <!-- COVERAGE -->            - Coverage percentage of the unit suite
+  __VERSION__                  - Version from pyproject.toml
+  __TEST_COUNT__               - Number of passing unit tests
+  __COVERAGE__                 - Coverage percentage of the unit suite
+
+These are plain tokens, not HTML comments: a comment inside an inline-link
+destination breaks mdformat's parsing and makes it escape the badge brackets
+on every pre-commit run.
 
 Usage:
   uv run python scripts/readme/generate.py           # Generate both files
@@ -170,9 +174,9 @@ def generate_readme() -> bool:
     test_count, coverage = measure_suite()
 
     replacements = {
-        "<!-- VERSION -->": version,
-        "<!-- TEST_COUNT -->": str(test_count) if test_count is not None else None,
-        "<!-- COVERAGE -->": coverage,
+        "__VERSION__": version,
+        "__TEST_COUNT__": str(test_count) if test_count is not None else None,
+        "__COVERAGE__": coverage,
     }
     missing = [name for name, value in replacements.items() if value is None]
     if missing:
