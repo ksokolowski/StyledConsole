@@ -67,6 +67,9 @@ SETUP-GITEA.md
 # Claude Code instructions (keep in StyledConsole-Internal)
 CLAUDE.md
 
+# Local AI-agent state (never commit)
+.claude/
+
 # Large font files (downloaded at runtime)
 src/styledconsole/export/fonts/*.ttf
 
