@@ -1,5 +1,8 @@
 # Getting Started with StyledConsole
 
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
+
 > **StyledConsole is to Rich what Tailwind is to CSS** — opinionated, declarative, fast.
 
 This guide takes you from zero to a beautiful terminal dashboard in minutes. Each section builds on the previous, showing you the most common use cases.

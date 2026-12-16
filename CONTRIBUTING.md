@@ -1,5 +1,8 @@
 # Contributing to StyledConsole
 
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
+
 Thank you for your interest in contributing! This guide helps you get started with our development workflow.
 
 ## 🚀 Setting Up

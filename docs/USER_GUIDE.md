@@ -1,5 +1,8 @@
 # StyledConsole User Guide
 
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
+
 > **This guide has been reorganized for v0.10.0.**
 
 The documentation is now split into interface-specific guides:

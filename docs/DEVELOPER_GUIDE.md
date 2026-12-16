@@ -1,7 +1,7 @@
 # StyledConsole Developer Guide
 
-**Version:** 0.10.1
-**Last Updated:** January 14, 2026
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
 **Audience:** Contributors and advanced users
 
 ______________________________________________________________________
@@ -1282,16 +1282,26 @@ ______________________________________________________________________
 def frame(
     self,
     content: str | list[str],
+    style: StyleContext | None = None,
+    *,
     title: str | None = None,
-    border: str = "solid",
+    border: str | None = None,
     width: int | None = None,
-    padding: int = 1,
-    align: Literal["left", "center", "right"] = "left",
-    content_color: ColorType | None = None,
-    border_color: ColorType | None = None,
-    title_color: ColorType | None = None,
-    border_gradient_start: ColorType | None = None,
-    border_gradient_end: ColorType | None = None,
+    padding: int | None = None,
+    align: AlignType | None = None,
+    frame_align: AlignType | None = None,
+    margin: int | tuple[int, int, int, int] | None = None,
+    content_color: str | None = None,
+    border_color: str | None = None,
+    title_color: str | None = None,
+    # Effect system (v0.9.9.3+)
+    effect: EffectSpec | str | None = None,
+    # Legacy gradient params (deprecated, use effect= instead)
+    start_color: str | None = None,
+    end_color: str | None = None,
+    border_gradient_start: str | None = None,
+    border_gradient_end: str | None = None,
+    border_gradient_direction: str = "vertical",
 ) -> None
 ```
 
@@ -1301,12 +1311,17 @@ def frame(
 def banner(
     self,
     text: str,
+    *,
     font: str = "standard",
-    start_color: ColorType | None = None,
-    end_color: ColorType | None = None,
+    # Effect system (v0.9.9.3+)
+    effect: EffectSpec | str | None = None,
+    # Legacy gradient params (deprecated, use effect= instead)
+    start_color: str | None = None,
+    end_color: str | None = None,
+    rainbow: bool = False,
     border: str | None = None,
     width: int | None = None,
-    align: Literal["left", "center", "right"] = "center",
+    align: AlignType = "center",
     padding: int = 1,
 ) -> None
 ```

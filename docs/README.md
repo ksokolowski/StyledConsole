@@ -1,7 +1,7 @@
 # StyledConsole Documentation
 
-**Version:** 0.10.4
-**Last Updated:** January 2026
+**Version:** 0.11.2
+**Last Updated:** December 16, 2026
 
 > **StyledConsole is to Rich what Tailwind is to CSS** — opinionated, declarative, fast.
 
