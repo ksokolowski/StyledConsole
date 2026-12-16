@@ -1,23 +1,20 @@
 # AI Coding Agent Instructions for StyledConsole
 
-**Project:** StyledConsole v0.9.8.1
-**Last Updated:** December 28, 2025
+**Project:** StyledConsole v0.11.1
+**Last Updated:** December 16, 2026
 **Python:** ≥3.10 | **License:** Apache-2.0
 
 ______________________________________________________________________
 
 ## 🛠️ Development Tooling (MUST USE)
 
-### Package Manager: uv (preferred)
+### Package Manager: uv (required)
 
 ```bash
-# Environment setup
+# Environment setup (uv required — no pip fallback)
 uv sync --group dev              # Install all dependencies
 uv run pytest                    # Run tests
 uv run python examples/run_examples.py  # Run examples
-
-# Fallback only if uv unavailable
-pip install -e ".[dev]"
 ```
 
 ### Pre-commit Hooks (REQUIRED before commits)
@@ -79,7 +76,7 @@ ______________________________________________________________________
 
 - **Use Console API exclusively in examples** - Never access `console._rich_console` or import Rich directly
 - **Rich is infrastructure, not interface** - Console is the facade; Rich is the backend
-- **Explicit Gradient Arguments** - Use `border_gradient_start`/`border_gradient_end`, NEVER tuples to `border_color`
+- **Effects, Not Legacy Gradient Args** - Use `effect=EffectSpec.gradient(start, end, ...)` or a named preset (`effect="success"`); `border_gradient_start`/`end` and `start_color`/`end_color` are deprecated. NEVER pass tuples to `border_color` (raises TypeError)
 
 ### Anti-Patterns to Avoid
 
@@ -154,11 +151,11 @@ ______________________________________________________________________
 ### Console Facade Pattern
 
 ```python
-from styledconsole import Console, EMOJI, icons
+from styledconsole import Console, EffectSpec, EMOJI, icons
 
 console = Console()
 console.frame("Content", title="Title", border="rounded")
-console.banner("SUCCESS", start_color="green", end_color="blue")
+console.banner("SUCCESS", effect=EffectSpec.gradient("green", "blue"))
 console.text("Status: OK", color="lime", bold=True)
 ```
 
@@ -257,16 +254,14 @@ console.frame(
     title="Title",
     border="rounded",          # solid|rounded|double|heavy|thick|ascii|minimal|dashed
     border_color="cyan",
-    border_gradient_start="red",  # NOT border_color=("red", "blue")
-    border_gradient_end="blue",
+    effect=EffectSpec.gradient("red", "blue", target="border"),  # NOT border_color=("red", "blue")
 )
 
 # Banner
 console.banner(
     "TEXT",
     font="slant",
-    start_color="red",
-    end_color="blue",
+    effect=EffectSpec.gradient("red", "blue"),
 )
 
 # Text
@@ -307,8 +302,7 @@ console.frame("...", border_color="dodgerblue")
 # Hex codes
 console.frame("...", border_color="#1E90FF")
 
-# RGB tuples
-console.frame("...", border_color=(30, 144, 255))
+# Tuples are NOT supported for border_color (raises TypeError)
 ```
 
 ### Border Styles
@@ -366,7 +360,7 @@ ______________________________________________________________________
 ## ⚠️ Gotchas
 
 1. **Emoji width**: Always `visual_width()`, never `len()`
-1. **Gradient args**: Use `border_gradient_start`/`end`, not tuple to `border_color`
+1. **Gradients**: Use `effect=EffectSpec.gradient(...)`, not tuple to `border_color`; legacy gradient args are deprecated
 1. **Rich access**: Avoid `console._rich_console` in examples
 1. **Folder name**: It's `docs/` not `doc/`
 1. **Package manager**: Use `uv run`, not bare `python` or `pip`
