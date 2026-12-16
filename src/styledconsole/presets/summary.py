@@ -12,6 +12,9 @@ if TYPE_CHECKING:
 
 
 class TestResult(TypedDict):
+    # Public data shape, not a pytest test class despite the Test* name
+    __test__ = False  # type: ignore[misc]  # mypy rejects non-field statements in TypedDict
+
     name: str
     status: str  # PASS, FAIL, SKIP, ERROR
     duration: float
